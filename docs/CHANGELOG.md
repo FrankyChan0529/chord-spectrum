@@ -2,6 +2,12 @@
 
 格式参考 Keep a Changelog。
 
+## [1.1.5] - 2026-12-17
+
+### Changed
+
+- GitHub Pages 工作流为 `actions/configure-pages@v5` 开启 `enablement: true`，首次运行可自动启用 Pages 站点，减少手动配置步骤。
+
 ## [1.1.4] - 2026-12-17
 
 ### Added
