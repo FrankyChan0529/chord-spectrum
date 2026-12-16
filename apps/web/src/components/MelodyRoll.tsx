@@ -10,6 +10,7 @@ import {
 import { COLOR_TRAJECTORY_PRESETS } from '@chordspec/core/emotion';
 import { defaultGeneratorConfig } from '@chordspec/core/project';
 import type { MelodyPresetId } from '@chordspec/core/project';
+import { Icon } from './Icon';
 
 const VIEW_W = 1000;
 const VIEW_H = 200;
@@ -129,11 +130,37 @@ export function MelodyRoll() {
           保留手动锚点
         </label>
         <div className="spacer" />
+        <div className="solo-group" role="group" aria-label="旋律独立试听">
+          <button
+            className={`icon-btn${store.playing && store.playScope === 'melody' ? ' primary' : ''}`}
+            onClick={() => store.playMelodyOnly(false)}
+            disabled={project.melody.notes.length === 0}
+            title="仅播放旋律轨（静音和弦与低音）"
+          >
+            <Icon name="headphones" size={14} />
+            试听旋律
+          </button>
+          <button
+            className={`icon-btn${store.playing && store.playScope === 'melody_chords' ? ' primary' : ''}`}
+            onClick={() => store.playMelodyOnly(true)}
+            disabled={project.melody.notes.length === 0}
+            title="播放旋律 + 和弦轻衬底（静音低音）"
+          >
+            旋律+和弦
+          </button>
+          {store.playing && (store.playScope === 'melody' || store.playScope === 'melody_chords') && (
+            <button className="icon-btn ghost" onClick={store.stop} title="停止试听">
+              <Icon name="stop" size={13} />
+              停止
+            </button>
+          )}
+        </div>
         <button className="primary" onClick={() => store.generateMelodyAction()}>生成旋律</button>
         <button onClick={store.generateAnotherMelody}>换一个</button>
         <button onClick={store.clearGeneratedMelody}>清空生成</button>
         <button onClick={store.runMelodyChords}>为旋律配和弦</button>
       </div>
+      <MelodySoloBanner />
       <svg className="roll" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} onClick={handleSvgClick} data-testid="melody-roll" preserveAspectRatio="none">
         {Array.from({ length: ROW_COUNT }, (_, index) => {
           const pitch = HIGH_PITCH - index;
@@ -207,5 +234,19 @@ export function MelodyRoll() {
         </ul>
       )}
     </section>
+  );
+}
+
+function MelodySoloBanner() {
+  const playing = useProjectStore((state) => state.playing);
+  const playScope = useProjectStore((state) => state.playScope);
+  const stop = useProjectStore((state) => state.stop);
+  if (!playing || (playScope !== 'melody' && playScope !== 'melody_chords')) return null;
+  return (
+    <div className="solo-banner" role="status" data-testid="melody-solo-banner">
+      <span className="status-dot live" />
+      {playScope === 'melody' ? '正在独立试听旋律轨（和弦与低音已静音）' : '正在试听旋律 + 和弦轻衬底（低音已静音）'}
+      <button className="link-btn" onClick={stop}>停止试听</button>
+    </div>
   );
 }

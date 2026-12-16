@@ -4,6 +4,7 @@ import { barTicks, projectTotalTicks } from '@chordspec/core/project';
 import { analyzeChord, formatChordSymbol } from '@chordspec/core/theory';
 import { scoreChord } from '@chordspec/core/emotion';
 import { PATTERN_PRESETS } from '@chordspec/core/patterns';
+import { Icon } from './Icon';
 
 export function ChordTimeline() {
   const store = useProjectStore();
@@ -35,44 +36,51 @@ export function ChordTimeline() {
 
   const playheadLeft = `${(store.playheadTick / totalTicks) * 100}%`;
 
+  const melodySolo = store.playing && (store.playScope === 'melody' || store.playScope === 'melody_chords');
+
   return (
-    <section className="panel">
-      <h2>
-        <span>和弦时间轴</span>
-        <span className="hint">点击空白小节选择槽位；点击和弦块查看检视器</span>
-      </h2>
-      <div className="row">
-        <button className={store.playing ? 'primary' : 'primary'} onClick={() => (store.playing ? store.stop() : store.play())}>
-          {store.playing ? '停止' : '播放整句'}
-        </button>
-        <button onClick={store.stop} disabled={!store.playing}>停止</button>
-        <span className="chip mono">第 {Math.floor(store.activeSlotStart / bar) + 1} 小节槽位</span>
-        <div className="spacer" />
-        <select aria-label="伴奏型" value={store.fillPatternId} onChange={(event) => store.setFillPattern(event.target.value)}>
-          {PATTERN_PRESETS.map((preset) => (
-            <option key={preset.id} value={preset.id}>{preset.name}</option>
-          ))}
-        </select>
-        <button
-          className="primary"
-          onClick={() => store.runFill({ presetId: store.fillPatternId, withBass: true, variant: store.fillVariant })}
-        >
-          一键填充伴奏
-        </button>
-        <button
-          onClick={() => {
-            const nextVariant = store.fillVariant + 1;
-            useProjectStore.setState({ fillVariant: nextVariant });
-            store.runFill({ presetId: store.fillPatternId, withBass: true, variant: nextVariant });
-          }}
-        >
-          换一个
-        </button>
-        <label className="row tight small">
-          <input type="checkbox" checked={project.bass.enabled} onChange={store.toggleBass} />
-          低音轨
-        </label>
-        <button onClick={store.arrangeAll}>自动排列</button>
+    <section className="panel timeline-panel">
+      <div className="stage-head">
+        <div className="stage-title">
+          <span className="stage-kicker">Arrangement</span>
+          <h2>和弦时间轴</h2>
+        </div>
+        <div className="row tight">
+          <button className="primary icon-btn" onClick={() => (store.playing ? store.stop() : store.play())} title="播放 / 停止整句（Space）">
+            <Icon name={store.playing ? 'stop' : 'play'} size={14} />
+            {store.playing ? '停止' : '播放整句'}
+          </button>
+          <span className={`chip mono${store.activeSlotStart >= 0 ? ' accent' : ''}`}>槽位 · 第 {Math.floor(store.activeSlotStart / bar) + 1} 小节</span>
+          {melodySolo && <span className="chip accent">仅旋律试听中</span>}
+          <div className="spacer" />
+          <span className="dim">伴奏型</span>
+          <select aria-label="伴奏型" value={store.fillPatternId} onChange={(event) => store.setFillPattern(event.target.value)}>
+            {PATTERN_PRESETS.map((preset) => (
+              <option key={preset.id} value={preset.id}>{preset.name}</option>
+            ))}
+          </select>
+          <button
+            className="primary"
+            onClick={() => store.runFill({ presetId: store.fillPatternId, withBass: true, variant: store.fillVariant })}
+          >
+            一键填充伴奏
+          </button>
+          <button
+            title="更换伴奏变体（确定性随机）"
+            onClick={() => {
+              const nextVariant = store.fillVariant + 1;
+              useProjectStore.setState({ fillVariant: nextVariant });
+              store.runFill({ presetId: store.fillPatternId, withBass: true, variant: nextVariant });
+            }}
+          >
+            换一个
+          </button>
+          <label className="row tight small" title="启用/关闭低音轨">
+            <input type="checkbox" checked={project.bass.enabled} onChange={store.toggleBass} />
+            低音轨
+          </label>
+          <button onClick={store.arrangeAll}>自动排列</button>
+        </div>
       </div>
       <div className="timeline" data-testid="chord-timeline">
         {Array.from({ length: bars }, (_, index) => {
@@ -154,6 +162,10 @@ export function ChordTimeline() {
           );
         })}
         {store.playing && <div className="playhead" style={{ left: playheadLeft }} />}
+      </div>
+      <div className="timeline-foot">
+        <span>点击空白小节选择写入槽位；点击和弦块查看检视器；拖拽下方曲线节点编辑目标；旋律卷帘支持点击增删音符。</span>
+        <span className="mono">{bars} 小节 · {Math.round(totalTicks / 960)} 拍</span>
       </div>
     </section>
   );

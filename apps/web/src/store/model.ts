@@ -168,3 +168,16 @@ export function keyFromSelection(tonicName: string, mode: Parameters<typeof crea
 export function trackEndTick(project: Project): number {
   return Math.max(project.phraseBars * barTicks(project.timeSignature), projectTotalTicks(project));
 }
+
+/**
+ * 生成「仅旋律」试听用的项目视图（不修改原项目）：
+ * 静音和弦与低音轨（可选保留和弦轻衬底），并强制旋律轨启用且不静音。
+ */
+export function melodySoloPreviewProject(project: Project, withChords = false): Project {
+  return {
+    ...project,
+    chords: { ...project.chords, muted: !withChords },
+    bass: { ...project.bass, muted: true },
+    melody: { ...project.melody, enabled: true, muted: false },
+  };
+}

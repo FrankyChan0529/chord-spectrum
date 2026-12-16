@@ -33,6 +33,7 @@ import {
   firstEmptyBar,
   keyFromSelection,
   loadStoredProject,
+  melodySoloPreviewProject,
   patchBlock,
   persistProject,
   projectScopeTicks,
@@ -66,6 +67,7 @@ function resetTransient() {
     plans: [],
     playheadTick: 0,
     playing: false,
+    playScope: null,
     lastAppliedPlanSnapshot: null,
     curveEditMode: false,
   };
@@ -86,6 +88,7 @@ export const useProjectStore = create<AppState>((set, get) => ({
   recommendSlotDuration: 3840,
   toast: null,
   playing: false,
+  playScope: null,
   playheadTick: 0,
   curveEditMode: false,
   fillPatternId: 'block_half',
@@ -475,19 +478,39 @@ export const useProjectStore = create<AppState>((set, get) => ({
 
   play: () => {
     const project = get().project;
+    // 先更新界面状态，确保点击即反馈；音频初始化/恢复在后台完成，失败时回滚
+    set({ playing: true, playScope: 'full', playheadTick: 0 });
     void (async () => {
       try {
         await engine.play(project, { startTick: 0, endTick: trackEndTick(project) });
-        set({ playing: true, playheadTick: 0 });
       } catch (error) {
+        set({ playing: false, playScope: null });
         get().showToast(`播放失败：${(error as Error).message}`, 'error');
+      }
+    })();
+  },
+
+  playMelodyOnly: (withChords = false) => {
+    const project = get().project;
+    if (!project.melody.enabled || project.melody.notes.length === 0) {
+      get().showToast('暂无可试听的旋律，请先绘制或生成旋律', 'error');
+      return;
+    }
+    const preview = melodySoloPreviewProject(project, withChords);
+    set({ playing: true, playScope: withChords ? 'melody_chords' : 'melody', playheadTick: 0 });
+    void (async () => {
+      try {
+        await engine.play(preview, { startTick: 0, endTick: trackEndTick(project) });
+      } catch (error) {
+        set({ playing: false, playScope: null });
+        get().showToast(`试听失败：${(error as Error).message}`, 'error');
       }
     })();
   },
 
   stop: () => {
     engine.stop();
-    set({ playing: false, playheadTick: 0 });
+    set({ playing: false, playScope: null, playheadTick: 0 });
   },
 
   previewChord: (pitches) => {
@@ -517,7 +540,7 @@ export const useProjectStore = create<AppState>((set, get) => ({
 }));
 
 if (typeof window !== 'undefined') {
-  engine.on('ended', () => useProjectStore.setState({ playing: false, playheadTick: 0 }));
+  engine.on('ended', () => useProjectStore.setState({ playing: false, playScope: null, playheadTick: 0 }));
 }
 
 export function currentMelodyFit() {

@@ -1,9 +1,10 @@
 import { useRef } from 'react';
 import { useProjectStore } from '../store/projectStore';
+import { useUiStore } from '../store/uiStore';
 import { downloadBytes, downloadText, readFileAsText } from '../utils/files';
 import { writeMidi, buildMusicXml, encodeWav, serializeProject, sanitizeFileName } from '@chordspec/export';
 import { renderOffline } from '@chordspec/audio';
-import { projectScopeTicks } from '../store/model';
+import { Icon } from './Icon';
 import type { KeySig, Tier, TimeSignature } from '@chordspec/core/project';
 
 const TONICS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -24,6 +25,7 @@ const SIGNATURES: { label: string; value: TimeSignature }[] = [
 
 export function TopBar() {
   const store = useProjectStore();
+  const ui = useUiStore();
   const project = store.project;
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -42,13 +44,10 @@ export function TopBar() {
     downloadText(serializeProject(project), `${sanitizeFileName(project.meta.name)}.csp.json`, 'application/json');
     store.showToast('已导出项目 JSON', 'success');
   };
-
   const exportMidi = () => {
-    const bytes = writeMidi(project, { ppq: project.exportDefaults.midiPpq });
-    downloadBytes(bytes, `${sanitizeFileName(project.meta.name)}.mid`, 'audio/midi');
-    store.showToast('已导出 MIDI（含旋律轨时按固定顺序编号）', 'success');
+    downloadBytes(writeMidi(project, { ppq: project.exportDefaults.midiPpq }), `${sanitizeFileName(project.meta.name)}.mid`, 'audio/midi');
+    store.showToast('已导出 MIDI', 'success');
   };
-
   const exportMixWav = () => {
     try {
       const rendered = renderOffline(project, {
@@ -63,62 +62,59 @@ export function TopBar() {
       store.showToast(`导出失败：${(error as Error).message}`, 'error');
     }
   };
-
   const exportXml = () => {
-    const xml = buildMusicXml(project);
-    downloadText(xml, `${sanitizeFileName(project.meta.name)}.musicxml`, 'application/vnd.recordare.musicxml+xml');
+    downloadText(buildMusicXml(project), `${sanitizeFileName(project.meta.name)}.musicxml`, 'application/vnd.recordare.musicxml+xml');
     store.showToast('已导出 MusicXML', 'success');
   };
 
-  const modeValue = project.key.mode;
-  const sigValue = `${project.timeSignature.numerator}/${project.timeSignature.denominator}`;
+  const scopeLabel = store.playScope === 'melody' ? '试听旋律中' : store.playScope === 'melody_chords' ? '试听旋律+和弦中' : null;
 
   return (
-    <header className="topbar">
+    <header className="topbar host-bar">
       <div className="brand">
         <span className="brand-mark" />
-        <span>和弦色谱</span>
+        <div className="brand-text">
+          <span>和弦色谱</span>
+          <span className="brand-sub">ChordSpectrum</span>
+        </div>
       </div>
-      <input
-        aria-label="项目名称"
-        value={project.meta.name}
-        onChange={(event) => store.setName(event.target.value)}
-        style={{ width: 150 }}
-      />
-      <label>
-        调
+
+      <div className="host-group project-group">
+        <input
+          aria-label="项目名称"
+          className="project-name"
+          value={project.meta.name}
+          onChange={(event) => store.setName(event.target.value)}
+        />
         <select
           aria-label="主音"
-          value={project.key.tonicName.replace('b', 'b')}
-          onChange={(event) => store.setKey(event.target.value, modeValue)}
+          value={project.key.tonicName}
+          onChange={(event) => store.setKey(event.target.value, project.key.mode)}
+          title="主音"
         >
           {TONICS.map((tonic) => (
             <option key={tonic} value={tonic}>{tonic.replace('b', '♭').replace('#', '♯')}</option>
           ))}
         </select>
-      </label>
-      <select aria-label="调式" value={modeValue} onChange={(event) => store.setKey(project.key.tonicName, event.target.value as KeySig['mode'])}>
-        {MODES.map((mode) => (
-          <option key={mode.value} value={mode.value}>{mode.label}</option>
-        ))}
-      </select>
-      <label>
-        BPM
-        <input
-          aria-label="BPM"
-          type="number"
-          min={30}
-          max={280}
-          value={project.tempo}
-          onChange={(event) => store.setTempo(Number(event.target.value))}
-          style={{ width: 62 }}
-        />
-      </label>
-      <label>
-        拍号
+        <select aria-label="调式" value={project.key.mode} onChange={(event) => store.setKey(project.key.tonicName, event.target.value as KeySig['mode'])}>
+          {MODES.map((mode) => (
+            <option key={mode.value} value={mode.value}>{mode.label}</option>
+          ))}
+        </select>
+        <label className="compact-field" title="BPM（以四分音符计）">
+          <input
+            aria-label="BPM"
+            type="number"
+            min={30}
+            max={280}
+            value={project.tempo}
+            onChange={(event) => store.setTempo(Number(event.target.value))}
+          />
+          <span>BPM</span>
+        </label>
         <select
           aria-label="拍号"
-          value={sigValue}
+          value={`${project.timeSignature.numerator}/${project.timeSignature.denominator}`}
           onChange={(event) => {
             const found = SIGNATURES.find((item) => item.label === event.target.value);
             if (found) store.setTimeSignature(found.value);
@@ -128,49 +124,108 @@ export function TopBar() {
             <option key={sig.label} value={sig.label}>{sig.label}</option>
           ))}
         </select>
-      </label>
-      <label>
-        档位
-        <select aria-label="档位" value={project.tier} onChange={(event) => store.setTier(event.target.value as Tier)}>
-          <option value="basic">基础</option>
-          <option value="extended">扩展</option>
-          <option value="advanced">高阶</option>
+        <select aria-label="档位" value={project.tier} onChange={(event) => store.setTier(event.target.value as Tier)} title="和弦档位">
+          <option value="basic">基础档</option>
+          <option value="extended">扩展档</option>
+          <option value="advanced">高阶档</option>
         </select>
-      </label>
-      <label>
-        乐句
-        <input
-          aria-label="乐句小节数"
-          type="number"
-          min={1}
-          max={32}
-          value={project.phraseBars}
-          onChange={(event) => store.setPhraseBars(Number(event.target.value))}
-          style={{ width: 52 }}
-        />
-        小节
-      </label>
-      <button className="ghost" onClick={store.undo} disabled={store.past.length === 0} title="撤销 Ctrl+Z">撤销</button>
-      <button className="ghost" onClick={store.redo} disabled={store.future.length === 0} title="重做 Ctrl+Y">重做</button>
+        <label className="compact-field" title="乐句长度（小节）">
+          <input
+            aria-label="乐句小节数"
+            type="number"
+            min={1}
+            max={32}
+            value={project.phraseBars}
+            onChange={(event) => store.setPhraseBars(Number(event.target.value))}
+          />
+          <span>小节</span>
+        </label>
+      </div>
+
+      <div className="host-group transport-group">
+        <button
+          className="icon-btn primary"
+          onClick={() => (store.playing ? store.stop() : store.play())}
+          title="播放 / 停止整句（Space）"
+        >
+          <Icon name={store.playing ? 'stop' : 'play'} size={15} />
+          <span>{store.playing ? '停止' : '播放'}</span>
+        </button>
+        <button
+          className="icon-btn ghost"
+          onClick={() => store.stop()}
+          title="停止（Esc）"
+          disabled={!store.playing}
+        >
+          <Icon name="stop" size={14} />
+        </button>
+        {scopeLabel && <span className="chip accent live-chip">{scopeLabel}</span>}
+      </div>
+
       <div className="spacer" />
-      <button onClick={store.loadStarterProject}>示例项目</button>
-      <button onClick={store.newBlankProject}>新建</button>
-      <button onClick={() => fileRef.current?.click()}>导入 JSON</button>
-      <input
-        ref={fileRef}
-        type="file"
-        accept=".json,.csp.json,application/json"
-        style={{ display: 'none' }}
-        onChange={(event) => {
-          void handleImport(event.target.files?.[0]);
-          event.target.value = '';
-        }}
-      />
-      <button onClick={exportJson}>导出 JSON</button>
-      <button onClick={exportMidi}>导出 MIDI</button>
-      <button onClick={exportMixWav}>导出 WAV</button>
-      <button onClick={exportXml}>导出 MusicXML</button>
-      <span className="dim mono">{Math.round(projectScopeTicks(project) / 960)} 拍</span>
+
+      <div className="host-group icon-group">
+        <button className="icon-btn" onClick={store.undo} disabled={store.past.length === 0} title="撤销（Ctrl/Cmd+Z）">
+          <Icon name="undo" />
+        </button>
+        <button className="icon-btn" onClick={store.redo} disabled={store.future.length === 0} title="重做（Ctrl/Cmd+Y）">
+          <Icon name="redo" />
+        </button>
+        <button
+          className={`icon-btn${!ui.leftCollapsed ? ' active' : ''}`}
+          onClick={ui.toggleLeft}
+          title={ui.leftCollapsed ? '展开左侧插件栏' : '收起左侧插件栏'}
+        >
+          <Icon name={ui.leftCollapsed ? 'chevronRight' : 'chevronLeft'} />
+          <span>插件栏</span>
+        </button>
+        <button
+          className={`icon-btn${!ui.rightCollapsed ? ' active' : ''}`}
+          onClick={ui.toggleRight}
+          title={ui.rightCollapsed ? '展开右侧抽屉' : '收起右侧抽屉'}
+        >
+          <span>抽屉</span>
+          <Icon name={ui.rightCollapsed ? 'chevronLeft' : 'chevronRight'} />
+        </button>
+      </div>
+
+      <div className="host-group">
+        <button className="icon-btn" onClick={store.loadStarterProject} title="载入示例项目">
+          <Icon name="spark" size={14} />
+          <span>示例</span>
+        </button>
+        <button className="icon-btn" onClick={store.newBlankProject} title="新建空白项目">
+          <Icon name="plus" size={14} />
+          <span>新建</span>
+        </button>
+        <button className="icon-btn" onClick={() => fileRef.current?.click()} title="导入项目 JSON">
+          <Icon name="import" size={14} />
+          <span>导入</span>
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".json,.csp.json,application/json"
+          style={{ display: 'none' }}
+          onChange={(event) => {
+            void handleImport(event.target.files?.[0]);
+            event.target.value = '';
+          }}
+        />
+        <details className="menu">
+          <summary className="icon-btn">
+            <Icon name="export" size={14} />
+            <span>导出</span>
+            <Icon name="chevronDown" size={12} />
+          </summary>
+          <div className="menu-pop">
+            <button onClick={exportJson}>项目 JSON</button>
+            <button onClick={exportMidi}>MIDI（.mid）</button>
+            <button onClick={exportMixWav}>混音 WAV</button>
+            <button onClick={exportXml}>MusicXML</button>
+          </div>
+        </details>
+      </div>
     </header>
   );
 }

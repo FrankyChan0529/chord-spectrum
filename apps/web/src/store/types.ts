@@ -11,6 +11,7 @@ import type { RecognitionCandidate, RecognitionResult } from '@chordspec/core/re
 import type { PlanResult, Recommendation } from '@chordspec/core/recommend';
 
 export type RecMode = 'none' | 'opening' | 'next' | 'reharmonize' | 'melodyChords';
+export type PlayScope = 'full' | 'melody' | 'melody_chords' | null;
 
 export interface ToastMessage {
   id: number;
@@ -33,6 +34,7 @@ export interface AppState {
   recommendSlotDuration: number;
   toast: ToastMessage | null;
   playing: boolean;
+  playScope: PlayScope;
   playheadTick: number;
   curveEditMode: boolean;
   fillPatternId: string;
@@ -90,6 +92,7 @@ export interface AppState {
   setGeneratorConfig: (patch: Partial<MelodyGeneratorConfig>) => void;
 
   play: () => void;
+  playMelodyOnly: (withChords?: boolean) => void;
   stop: () => void;
   previewChord: (pitches: number[]) => void;
   previewSingle: (pitch: number) => void;
