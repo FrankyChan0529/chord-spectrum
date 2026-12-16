@@ -1,0 +1,211 @@
+import { useMemo } from 'react';
+import { useProjectStore } from '../store/projectStore';
+import { barTicks } from '@chordspec/core/project';
+import {
+  MELODY_PRESETS,
+  ROLE_LABELS,
+  evaluateMelodyFit,
+  type MelodyRole,
+} from '@chordspec/core/melody';
+import { COLOR_TRAJECTORY_PRESETS } from '@chordspec/core/emotion';
+import { defaultGeneratorConfig } from '@chordspec/core/project';
+import type { MelodyPresetId } from '@chordspec/core/project';
+
+const VIEW_W = 1000;
+const VIEW_H = 200;
+const HIGH_PITCH = 86;
+const LOW_PITCH = 54;
+const ROW_COUNT = HIGH_PITCH - LOW_PITCH + 1;
+const PAD_TOP = 8;
+const ROW_H = (VIEW_H - 16) / ROW_COUNT;
+
+function roleColor(role: MelodyRole | undefined): string {
+  if (role === 'clash') return 'var(--fit-clash)';
+  if (role === 'caution') return 'var(--fit-weak)';
+  if (role === 'colorTone') return 'var(--v-bright)';
+  if (role === 'tensionPassing' || role === 'passingOrNeighbor') return 'var(--melody-strong)';
+  return 'var(--melody)';
+}
+
+function fitClass(level: string | undefined): string {
+  if (level === '非常适配') return 'good';
+  if (level === '比较适配') return 'good';
+  if (level === '基本适配') return 'warn';
+  if (level === '略不适配' || level === '似乎不适配') return 'bad';
+  return '';
+}
+
+export function MelodyRoll() {
+  const store = useProjectStore();
+  const project = store.project;
+  const bar = barTicks(project.timeSignature);
+  const totalTicks = Math.max(project.phraseBars * bar, 3840);
+  const fit = useMemo(
+    () => evaluateMelodyFit(project, { startTick: 0, endTick: Math.max(totalTicks, project.melody.notes.reduce((max, note) => Math.max(max, note.startTick + note.durationTicks), 0)) }),
+    [project, totalTicks],
+  );
+  const roleById = useMemo(() => new Map(fit.noteResults.map((result) => [result.noteId, result.role])), [fit]);
+  const config = project.melody.generator ?? defaultGeneratorConfig();
+
+  const handleSvgClick = (event: React.MouseEvent<SVGSVGElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) / rect.width) * VIEW_W;
+    const y = ((event.clientY - rect.top) / rect.height) * VIEW_H;
+    const pitch = Math.max(LOW_PITCH, Math.min(HIGH_PITCH, HIGH_PITCH - Math.floor((y - PAD_TOP) / ROW_H)));
+    const tick = Math.max(0, Math.round(((x / VIEW_W) * totalTicks) / 480) * 480);
+    if (tick >= totalTicks) return;
+    store.toggleMelodyCell(pitch, tick);
+    store.previewSingle(pitch);
+  };
+
+  return (
+    <section className="panel">
+      <h2>
+        <span>旋律轨与贴合度</span>
+        <span className="row tight">
+          {project.melody.notes.length === 0 ? (
+            <span className="chip">未配和弦</span>
+          ) : (
+            <>
+              <span className={`chip ${fitClass(fit.level)}`} data-testid="melody-fit-badge">
+                {fit.level} · {fit.coverage === 'none' ? '未配和弦' : fit.fit}
+              </span>
+              <span className="chip bad">冲突 {fit.conflictList.length}</span>
+            </>
+          )}
+        </span>
+      </h2>
+      <div className="row">
+        <label className="row tight small">
+          <input type="checkbox" checked={project.melody.enabled} onChange={store.toggleMelodyEnabled} />
+          启用旋律轨
+        </label>
+        <select
+          aria-label="旋律预设"
+          value={config.presetId}
+          onChange={(event) => store.setGeneratorConfig({ presetId: event.target.value as MelodyPresetId })}
+        >
+          {(Object.keys(MELODY_PRESETS) as MelodyPresetId[]).map((id) => (
+            <option key={id} value={id}>{MELODY_PRESETS[id].name}</option>
+          ))}
+        </select>
+        <label className="small">
+          密度 {config.density.toFixed(2)}
+          <input
+            type="range"
+            min={0.4}
+            max={2}
+            step={0.05}
+            value={config.density}
+            onChange={(event) => store.setGeneratorConfig({ density: Number(event.target.value) })}
+            style={{ width: 70, verticalAlign: 'middle' }}
+          />
+        </label>
+        <select
+          aria-label="结尾"
+          value={config.ending}
+          onChange={(event) => store.setGeneratorConfig({ ending: event.target.value as 'closed' | 'open' | 'curve' })}
+        >
+          <option value="closed">闭合结尾</option>
+          <option value="open">开放结尾</option>
+          <option value="curve">随曲线</option>
+        </select>
+        <select
+          aria-label="生成曲线来源"
+          value={config.curvePresetId ?? ''}
+          onChange={(event) => store.setGeneratorConfig({ curvePresetId: event.target.value || null })}
+        >
+          <option value="">跟随当前情绪曲线</option>
+          {COLOR_TRAJECTORY_PRESETS.map((preset) => (
+            <option key={preset.id} value={preset.id}>{preset.name}</option>
+          ))}
+        </select>
+        <label className="row tight small">
+          <input
+            type="checkbox"
+            checked={config.keepManual}
+            onChange={(event) => store.setGeneratorConfig({ keepManual: event.target.checked })}
+          />
+          保留手动锚点
+        </label>
+        <div className="spacer" />
+        <button className="primary" onClick={() => store.generateMelodyAction()}>生成旋律</button>
+        <button onClick={store.generateAnotherMelody}>换一个</button>
+        <button onClick={store.clearGeneratedMelody}>清空生成</button>
+        <button onClick={store.runMelodyChords}>为旋律配和弦</button>
+      </div>
+      <svg className="roll" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} onClick={handleSvgClick} data-testid="melody-roll" preserveAspectRatio="none">
+        {Array.from({ length: ROW_COUNT }, (_, index) => {
+          const pitch = HIGH_PITCH - index;
+          const y = PAD_TOP + index * ROW_H;
+          const black = [1, 3, 6, 8, 10].includes(pitch % 12);
+          return (
+            <rect
+              key={pitch}
+              x={0}
+              y={y}
+              width={VIEW_W}
+              height={ROW_H}
+              fill={black ? 'var(--row-black)' : 'var(--row-white)'}
+              opacity={pitch % 12 === 0 ? 1 : 0.7}
+            />
+          );
+        })}
+        {Array.from({ length: Math.ceil(totalTicks / bar) + 1 }, (_, index) => (
+          <line key={`b${index}`} x1={(index * bar * VIEW_W) / totalTicks} x2={(index * bar * VIEW_W) / totalTicks} y1={0} y2={VIEW_H} stroke="var(--grid-bar)" strokeWidth={1} />
+        ))}
+        {Array.from({ length: Math.ceil(totalTicks / 960) + 1 }, (_, index) => (
+          <line key={`beat${index}`} x1={(index * 960 * VIEW_W) / totalTicks} x2={(index * 960 * VIEW_W) / totalTicks} y1={0} y2={VIEW_H} stroke="var(--grid-beat)" strokeWidth={0.6} />
+        ))}
+        {project.melody.notes.map((note) => {
+          const x = (note.startTick / totalTicks) * VIEW_W;
+          const width = Math.max(4, (note.durationTicks / totalTicks) * VIEW_W - 1.5);
+          const y = PAD_TOP + (HIGH_PITCH - note.pitch) * ROW_H;
+          const role = roleById.get(note.id);
+          return (
+            <g
+              key={note.id}
+              onClick={(event) => {
+                event.stopPropagation();
+                store.deleteMelodyNote(note.id);
+              }}
+              style={{ cursor: 'pointer' }}
+            >
+              <rect
+                x={x}
+                y={y}
+                width={width}
+                height={Math.max(4, ROW_H - 1)}
+                rx={2}
+                fill={note.source === 'manual' ? 'var(--melody-strong)' : 'var(--melody)'}
+                fillOpacity={0.82}
+                stroke={roleColor(role)}
+                strokeWidth={role === 'clash' || role === 'caution' ? 2 : 1}
+              />
+              <title>{`${ROLE_LABELS[role ?? 'unharmonized'] ?? ''} · ${note.source === 'manual' ? '手动' : '生成'}（点击删除）`}</title>
+            </g>
+          );
+        })}
+        {store.playing && (
+          <line x1={((store.playheadTick % totalTicks) / totalTicks) * VIEW_W} x2={((store.playheadTick % totalTicks) / totalTicks) * VIEW_W} y1={0} y2={VIEW_H} stroke="var(--accent)" strokeWidth={2} />
+        )}
+      </svg>
+      <div className="row small">
+        <span className="dim">在卷帘中点击空格添加 1/8 音符（手动锚点），点击已有音符删除；手动音符在重新生成时保留。</span>
+        {(['chordTone', 'colorTone', 'passingOrNeighbor', 'tensionPassing', 'caution', 'clash'] as MelodyRole[]).map((role) => (
+          <span key={role} className="chip">
+            <span style={{ width: 8, height: 8, borderRadius: 2, background: roleColor(role), display: 'inline-block' }} />
+            {ROLE_LABELS[role]} {fit.roleCounts[role] ?? 0}
+          </span>
+        ))}
+      </div>
+      {fit.conflictList.length > 0 && (
+        <ul className="reasons">
+          {fit.conflictList.slice(0, 3).map((conflict) => (
+            <li key={conflict.noteId}>{conflict.reason}</li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

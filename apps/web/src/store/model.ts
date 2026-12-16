@@ -1,0 +1,170 @@
+import {
+  barTicks,
+  chordBlockAt,
+  createBlock,
+  createId,
+  defaultGeneratorConfig,
+  defaultProject,
+  insertMelodyNote,
+  normalizeSingleVoice,
+  parseProjectJson,
+  projectTotalTicks,
+  sortNotes,
+  type NoteEvent,
+  type Project,
+} from '@chordspec/core/project';
+import { createChord, createKey, type ChordSymbol } from '@chordspec/core/theory';
+import { getColorPreset, presetToTarget } from '@chordspec/core/emotion';
+import { arrangeProject, fillAccompaniment } from '@chordspec/core/patterns';
+import { generateMelody } from '@chordspec/core/melody';
+
+export const STORAGE_KEY = 'chordspec:project:v1';
+export const MELODY_GRID = 480;
+
+export function persistProject(project: Project): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
+  } catch {
+    // 本地存储不可用时忽略（隐私模式等）
+  }
+}
+
+export function loadStoredProject(): Project | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    return parseProjectJson(raw);
+  } catch {
+    return null;
+  }
+}
+
+/** 首次打开/示例：C–Am–F–G 四小节，含伴奏、低音、目标曲线与生成旋律。 */
+export function createStarterProject(): Project {
+  const base = defaultProject({ name: '晚风前奏', phraseBars: 4 });
+  base.tempo = 96;
+  base.tier = 'extended';
+  base.blocks = [
+    createBlock({ startTick: 0, durationTicks: 3840, chord: createChord('C', 'maj7') }),
+    createBlock({ startTick: 3840, durationTicks: 3840, chord: createChord('A', 'm7') }),
+    createBlock({ startTick: 7680, durationTicks: 3840, chord: createChord('F', 'maj7') }),
+    createBlock({ startTick: 11520, durationTicks: 3840, chord: createChord('G', '7') }),
+  ];
+  base.bass.enabled = true;
+  let project = fillAccompaniment(base, { patternPresetId: 'block_half', includeBass: true });
+  const preset = getColorPreset('peak_release');
+  const total = project.phraseBars * barTicks(project.timeSignature);
+  if (preset) {
+    project = { ...project, emotion: { target: presetToTarget(preset, 0, total), userEdited: true } };
+  }
+  const config = { ...defaultGeneratorConfig(), variantSeed: 1 };
+  const track = generateMelody(project, { startTick: 0, endTick: total }, config);
+  project = { ...project, melody: { ...project.melody, enabled: true, notes: track.notes, generator: track.generator } };
+  return project;
+}
+
+export function projectScopeTicks(project: Project): number {
+  return Math.max(project.phraseBars * barTicks(project.timeSignature), projectTotalTicks(project));
+}
+
+export function blockAt(project: Project, tick: number): ReturnType<typeof chordBlockAt> {
+  return chordBlockAt(project.blocks, tick);
+}
+
+export function firstEmptyBar(project: Project): number {
+  const bar = barTicks(project.timeSignature);
+  for (let index = 0; index < project.phraseBars; index += 1) {
+    const tick = index * bar;
+    if (!chordBlockAt(project.blocks, tick) && !project.blocks.some((block) => block.startTick === tick)) return tick;
+  }
+  return project.blocks.reduce((max, block) => Math.max(max, block.startTick + block.durationTicks), 0);
+}
+
+export interface SlotApplyResult {
+  project: Project;
+  blockId: string;
+}
+
+/** 在指定槽位写入/替换和弦并自动排列（保留占位音符；不改旋律）。 */
+export function applyChordAtTick(
+  project: Project,
+  startTick: number,
+  durationTicks: number,
+  chord: ChordSymbol,
+  existingId?: string,
+): SlotApplyResult {
+  const existing = existingId ? project.blocks.find((block) => block.id === existingId) : project.blocks.find((block) => block.startTick === startTick);
+  let blocks;
+  let blockId: string;
+  if (existing) {
+    blockId = existing.id;
+    blocks = project.blocks.map((block) =>
+      block.id === existing.id ? { ...block, chord, recognizedFrom: undefined } : block,
+    );
+  } else {
+    const block = createBlock({ startTick, durationTicks, chord });
+    blockId = block.id;
+    blocks = [...project.blocks, block].sort((a, b) => a.startTick - b.startTick);
+  }
+  const next = arrangeProject({ ...project, blocks });
+  return { project: next, blockId };
+}
+
+/** 删除和弦块。 */
+export function removeBlock(project: Project, id: string): Project {
+  return { ...project, blocks: project.blocks.filter((block) => block.id !== id) };
+}
+
+export function patchBlock(project: Project, id: string, patch: Partial<Project['blocks'][number]>): Project {
+  return { ...project, blocks: project.blocks.map((block) => (block.id === id ? { ...block, ...patch } : block)) };
+}
+
+/** 在旋律卷帘中切换一个 1/8 网格音符（存在则删除，否则插入并保持单声部）。 */
+export function toggleMelodyCell(project: Project, pitch: number, tick: number): Project {
+  const quantized = Math.max(0, Math.round(tick / MELODY_GRID) * MELODY_GRID);
+  const existing = project.melody.notes.find((note) => note.pitch === pitch && Math.abs(note.startTick - quantized) < MELODY_GRID / 2);
+  let notes: NoteEvent[];
+  if (existing) {
+    notes = project.melody.notes.filter((note) => note.id !== existing.id);
+  } else {
+    const note: NoteEvent = { id: createId('mel'), pitch, startTick: quantized, durationTicks: MELODY_GRID, velocity: 90, source: 'manual' };
+    notes = insertMelodyNote(project.melody.notes, note);
+  }
+  return { ...project, melody: { ...project.melody, notes: normalizeSingleVoice(notes) } };
+}
+
+/** 清空生成的旋律音，保留手动音符。 */
+export function clearGeneratedNotes(project: Project): Project {
+  return {
+    ...project,
+    melody: { ...project.melody, notes: sortNotes(project.melody.notes.filter((note) => note.source !== 'generated')) },
+  };
+}
+
+export function applyTargetPreset(project: Project, presetId: string): Project {
+  const preset = getColorPreset(presetId);
+  if (!preset) return project;
+  const end = projectScopeTicks(project);
+  const target = presetToTarget(preset, 0, end);
+  return {
+    ...project,
+    emotion: { target, userEdited: true },
+  };
+}
+
+export function createBlankProject(): Project {
+  return defaultProject({ name: '未命名乐句', phraseBars: 8 });
+}
+
+export function keyFromSelection(tonicName: string, mode: Parameters<typeof createKey>[1]): ReturnType<typeof createKey> {
+  try {
+    return createKey(tonicName, mode);
+  } catch {
+    return createKey('C', 'major');
+  }
+}
+
+export function trackEndTick(project: Project): number {
+  return Math.max(project.phraseBars * barTicks(project.timeSignature), projectTotalTicks(project));
+}

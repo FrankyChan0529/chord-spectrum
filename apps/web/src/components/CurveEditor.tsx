@@ -1,0 +1,182 @@
+import { useMemo, useRef } from 'react';
+import { useProjectStore } from '../store/projectStore';
+import { emotionAt, sampleProjectCurves } from '@chordspec/core/emotion';
+import { COLOR_PRESET_FAMILY_NAMES, COLOR_TRAJECTORY_PRESETS } from '@chordspec/core/emotion';
+import { projectScopeTicks } from '../store/model';
+
+const WIDTH = 1000;
+const HEIGHT = 220;
+const PAD_L = 30;
+const PAD_R = 10;
+const PAD_T = 10;
+const PAD_B = 16;
+const ANCHORS = [0, 0.25, 0.5, 0.75, 1];
+
+function xOf(tick: number, total: number): number {
+  return PAD_L + (tick / Math.max(1, total)) * (WIDTH - PAD_L - PAD_R);
+}
+
+function yOf(value: number): number {
+  return PAD_T + (1 - value / 100) * (HEIGHT - PAD_T - PAD_B);
+}
+
+function pointsToPolyline(ticks: number[], values: number[], total: number): string {
+  return ticks.map((tick, index) => `${xOf(tick, total).toFixed(1)},${yOf(values[index] ?? 50).toFixed(1)}`).join(' ');
+}
+
+function fitLabel(fit: number): string {
+  if (fit >= 85) return '非常贴合';
+  if (fit >= 70) return '比较贴合';
+  if (fit >= 55) return '基本贴合';
+  if (fit >= 35) return '略偏离';
+  return '明显偏离';
+}
+
+export function CurveEditor() {
+  const store = useProjectStore();
+  const project = store.project;
+  const svgRef = useRef<SVGSVGElement>(null);
+  const dragging = useRef<{ kind: 'v' | 't'; index: number } | null>(null);
+  const end = projectScopeTicks(project);
+  const bar = (project.phraseBars > 0 ? end / project.phraseBars : 3840) || 3840;
+
+  const sampled = useMemo(() => sampleProjectCurves(project, 0, end), [project, end]);
+  const anchors = useMemo(
+    () =>
+      ANCHORS.map((pos) => {
+        const tick = Math.round(pos * end);
+        const value = emotionAt(project, tick);
+        return { pos, tick, v: value.targetV, t: value.targetT };
+      }),
+    [project, end],
+  );
+
+  const updateAnchor = (kind: 'v' | 't', index: number, value: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(value)));
+    const nextV = anchors.map((anchor, i) => ({ tick: anchor.tick, value: kind === 'v' && i === index ? clamped : anchor.v }));
+    const nextT = anchors.map((anchor, i) => ({ tick: anchor.tick, value: kind === 't' && i === index ? clamped : anchor.t }));
+    store.setTargetCurves(nextV, nextT);
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
+    const drag = dragging.current;
+    const svg = svgRef.current;
+    if (!drag || !svg) return;
+    const rect = svg.getBoundingClientRect();
+    const relativeY = ((event.clientY - rect.top) / rect.height) * HEIGHT;
+    const innerHeight = HEIGHT - PAD_T - PAD_B;
+    const value = 100 * (1 - (relativeY - PAD_T) / innerHeight);
+    updateAnchor(drag.kind, drag.index, value);
+  };
+
+  const endDrag = () => {
+    dragging.current = null;
+  };
+
+  const barCount = Math.max(1, Math.round(end / Math.max(1, bar)));
+
+  return (
+    <section className="panel">
+      <h2>
+        <span>情绪曲线（明暗 V × 张力 T）</span>
+        <span className="row tight">
+          <span className="chip bright mono">V 明暗</span>
+          <span className="chip tension mono">T 张力</span>
+          <span className="chip good mono">贴合度 {sampled.fit} · {fitLabel(sampled.fit)}</span>
+        </span>
+      </h2>
+      <div className="row">
+        <button className={!store.curveEditMode ? 'primary' : ''} onClick={() => store.curveEditMode && store.toggleCurveEditMode()}>
+          查看
+        </button>
+        <button className={store.curveEditMode ? 'primary' : ''} onClick={() => !store.curveEditMode && store.toggleCurveEditMode()}>
+          编辑目标
+        </button>
+        <select
+          aria-label="色彩走向预设"
+          value={project.emotion.target.presetId ?? ''}
+          onChange={(event) => {
+            if (event.target.value) store.applyCurvePreset(event.target.value);
+          }}
+        >
+          <option value="">色彩走向预设 ▾</option>
+          {(['bright', 'arc', 'lightdark', 'ambient'] as const).map((family) => (
+            <optgroup key={family} label={COLOR_PRESET_FAMILY_NAMES[family]}>
+              {COLOR_TRAJECTORY_PRESETS.filter((preset) => preset.family === family).map((preset) => (
+                <option key={preset.id} value={preset.id}>{preset.name}</option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+        <button onClick={store.syncTargetToRealized}>同步目标到实际</button>
+        <button onClick={store.runReharmonize}>按曲线重配</button>
+        <span className="dim">
+          {project.emotion.userEdited ? '目标曲线：手动/预设（可拖动 5 个锚点）' : '目标曲线：自动跟随实际'}
+        </span>
+      </div>
+      <svg
+        ref={svgRef}
+        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        style={{ width: '100%', height: 220, background: 'var(--bg-input)', borderRadius: 6, border: '1px solid var(--border)', touchAction: 'none' }}
+        onPointerMove={handlePointerMove}
+        onPointerUp={endDrag}
+        onPointerLeave={endDrag}
+        data-testid="curve-editor"
+      >
+        {[0, 50, 100].map((value) => (
+          <g key={value}>
+            <line x1={PAD_L} x2={WIDTH - PAD_R} y1={yOf(value)} y2={yOf(value)} stroke="var(--grid-beat)" strokeWidth={1} />
+            <text x={4} y={yOf(value) + 4} fontSize={10} fill="var(--text-3)">{value}</text>
+          </g>
+        ))}
+        {Array.from({ length: barCount + 1 }, (_, index) => {
+          const barTicksValue = end / barCount;
+          const x = xOf(index * barTicksValue, end);
+          return <line key={index} x1={x} x2={x} y1={PAD_T} y2={HEIGHT - PAD_B} stroke="var(--grid-bar)" strokeWidth={1} opacity={0.6} />;
+        })}
+        <polyline points={pointsToPolyline(sampled.ticks, sampled.realizedV, end)} fill="none" stroke="var(--v-bright)" strokeWidth={2} />
+        <polyline points={pointsToPolyline(sampled.ticks, sampled.realizedT, end)} fill="none" stroke="var(--t-tension)" strokeWidth={2} />
+        <polyline points={pointsToPolyline(sampled.ticks, sampled.targetV, end)} fill="none" stroke="var(--v-bright)" strokeWidth={1.5} strokeDasharray="6 5" />
+        <polyline points={pointsToPolyline(sampled.ticks, sampled.targetT, end)} fill="none" stroke="var(--t-tension)" strokeWidth={1.5} strokeDasharray="6 5" />
+        {anchors.map((anchor, index) => (
+          <g key={index}>
+            <circle
+              cx={xOf(anchor.tick, end)}
+              cy={yOf(anchor.v)}
+              r={6}
+              fill="var(--bg-panel)"
+              stroke="var(--v-bright)"
+              strokeWidth={2}
+              style={{ cursor: store.curveEditMode ? 'ns-resize' : 'default' }}
+              onPointerDown={(event) => {
+                if (!store.curveEditMode) return;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                dragging.current = { kind: 'v', index };
+              }}
+            />
+            <circle
+              cx={xOf(anchor.tick, end)}
+              cy={yOf(anchor.t)}
+              r={6}
+              fill="var(--bg-panel)"
+              stroke="var(--t-tension)"
+              strokeWidth={2}
+              style={{ cursor: store.curveEditMode ? 'ns-resize' : 'default' }}
+              onPointerDown={(event) => {
+                if (!store.curveEditMode) return;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                dragging.current = { kind: 't', index };
+              }}
+            />
+          </g>
+        ))}
+        {store.playing && (
+          <line x1={xOf(store.playheadTick % end, end)} x2={xOf(store.playheadTick % end, end)} y1={PAD_T} y2={HEIGHT - PAD_B} stroke="var(--accent)" strokeWidth={2} />
+        )}
+      </svg>
+      <div className="dim">
+        实线 = 实际曲线；虚线 = 目标曲线；{store.curveEditMode ? '拖动空心节点可修改目标曲线（吸附 1/4 拍，限制 0–100）' : '切换「编辑目标」后可拖动节点，或在上方应用 12 个色彩走向预设'}
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,102 @@
+import type {
+  ChordBlock,
+  KeySig,
+  MelodyGeneratorConfig,
+  Project,
+  Tier,
+  TimeSignature,
+} from '@chordspec/core/project';
+import type { ChordSymbol } from '@chordspec/core/theory';
+import type { RecognitionCandidate, RecognitionResult } from '@chordspec/core/recognition';
+import type { PlanResult, Recommendation } from '@chordspec/core/recommend';
+
+export type RecMode = 'none' | 'opening' | 'next' | 'reharmonize' | 'melodyChords';
+
+export interface ToastMessage {
+  id: number;
+  text: string;
+  kind: 'info' | 'success' | 'error';
+}
+
+export interface AppState {
+  project: Project;
+  past: Project[];
+  future: Project[];
+  selectedBlockId: string | null;
+  activeSlotStart: number;
+  selectedPitches: number[];
+  recognition: RecognitionResult | null;
+  recMode: RecMode;
+  recommendations: Recommendation[];
+  plans: PlanResult[];
+  recommendSlotStart: number;
+  recommendSlotDuration: number;
+  toast: ToastMessage | null;
+  playing: boolean;
+  playheadTick: number;
+  curveEditMode: boolean;
+  fillPatternId: string;
+  fillVariant: number;
+  lastAppliedPlanSnapshot: Project | null;
+
+  commit: (updater: (project: Project) => Project) => void;
+  undo: () => void;
+  redo: () => void;
+  newBlankProject: () => void;
+  loadStarterProject: () => void;
+  importProjectText: (text: string) => string | null;
+  setName: (name: string) => void;
+  setKey: (tonicName: string, mode: KeySig['mode']) => void;
+  setTempo: (tempo: number) => void;
+  setTimeSignature: (sig: TimeSignature) => void;
+  setTier: (tier: Tier) => void;
+  setPhraseBars: (bars: number) => void;
+  setActiveSlot: (tick: number) => void;
+  selectBlock: (id: string | null) => void;
+
+  togglePitch: (pitch: number) => void;
+  clearPitches: () => void;
+  adoptCandidate: (candidate: RecognitionCandidate) => void;
+
+  addChordToActiveSlot: (chord: ChordSymbol) => void;
+  applyChordAtSlot: (startTick: number, durationTicks: number, chord: ChordSymbol, blockId?: string) => string | null;
+  deleteBlock: (id: string) => void;
+  toggleLock: (id: string) => void;
+  updateVoicing: (id: string, patch: Partial<ChordBlock['voicing']>) => void;
+  arrangeAll: () => void;
+  runFill: (options?: { presetId?: string; withBass?: boolean; variant?: number }) => void;
+  toggleBass: () => void;
+  setFillPattern: (presetId: string) => void;
+
+  applyCurvePreset: (presetId: string) => void;
+  setTargetCurves: (valence: { tick: number; value: number }[], tension: { tick: number; value: number }[]) => void;
+  syncTargetToRealized: () => void;
+  toggleCurveEditMode: () => void;
+
+  runOpeningRecommendations: () => void;
+  runNextRecommendations: () => void;
+  applyRecommendation: (rec: Recommendation) => void;
+  runReharmonize: () => void;
+  runMelodyChords: () => void;
+  applyPlan: (plan: PlanResult) => void;
+  revertLastPlan: () => void;
+
+  toggleMelodyEnabled: () => void;
+  toggleMelodyCell: (pitch: number, tick: number) => void;
+  deleteMelodyNote: (id: string) => void;
+  clearGeneratedMelody: () => void;
+  generateMelodyAction: (patch?: Partial<MelodyGeneratorConfig>) => void;
+  generateAnotherMelody: () => void;
+  setGeneratorConfig: (patch: Partial<MelodyGeneratorConfig>) => void;
+
+  play: () => void;
+  stop: () => void;
+  previewChord: (pitches: number[]) => void;
+  previewSingle: (pitch: number) => void;
+  syncPlayhead: () => void;
+
+  showToast: (text: string, kind?: ToastMessage['kind']) => void;
+  clearToast: () => void;
+}
+
+export type { ChordSymbol };

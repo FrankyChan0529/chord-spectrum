@@ -8,6 +8,9 @@
     "test": "pnpm -r test",
     "test:coverage": "pnpm -r test:coverage",
     "lint": "eslint .",
+    "build": "pnpm --filter @chordspec/web build",
+    "preview": "pnpm --filter @chordspec/web preview",
+    "dev": "pnpm --filter @chordspec/web dev",
     "check": "pnpm typecheck && pnpm lint && pnpm test"
   },
   "pnpm": {

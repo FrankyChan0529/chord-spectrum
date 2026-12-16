@@ -1,0 +1,529 @@
+/**
+ * 工作台状态（设计稿 7.4）：项目快照历史（撤销/重做）、识别、推荐、旋律、播放与自动保存。
+ */
+import { create } from 'zustand';
+import {
+  barTicks,
+  chordBlockAt,
+  defaultGeneratorConfig,
+  parseProjectJson,
+  type MelodyGeneratorConfig,
+  type Project,
+} from '@chordspec/core/project';
+import { formatChordSymbol, type ChordSymbol } from '@chordspec/core/theory';
+import { recognizeChord, type RecognitionCandidate } from '@chordspec/core/recognition';
+import {
+  applyPlanChords,
+  harmonizeMelody,
+  recommendNextChords,
+  recommendOpeningChords,
+  reharmonizeByCurve,
+  type Recommendation,
+} from '@chordspec/core/recommend';
+import { generateMelody, evaluateMelodyFit } from '@chordspec/core/melody';
+import { arrangeProject, fillAccompaniment, generateBassNotes, voicingNotes } from '@chordspec/core/patterns';
+import { WebAudioEngine } from '@chordspec/audio';
+import type { AppState, ToastMessage } from './types';
+import {
+  applyChordAtTick,
+  applyTargetPreset,
+  clearGeneratedNotes,
+  createBlankProject,
+  createStarterProject,
+  firstEmptyBar,
+  keyFromSelection,
+  loadStoredProject,
+  patchBlock,
+  persistProject,
+  projectScopeTicks,
+  removeBlock,
+  toggleMelodyCell as toggleCellModel,
+  trackEndTick,
+} from './model';
+
+const engine = new WebAudioEngine();
+let toastCounter = 0;
+
+function computeRecognition(project: Project, pitches: number[]) {
+  if (pitches.length === 0) return null;
+  return recognizeChord(pitches, {
+    key: project.key,
+    tier: project.tier,
+    allowRootOmission: project.tier === 'advanced',
+  });
+}
+
+function resetTransient() {
+  return {
+    past: [] as Project[],
+    future: [] as Project[],
+    selectedBlockId: null,
+    activeSlotStart: 0,
+    selectedPitches: [] as number[],
+    recognition: null,
+    recMode: 'none' as const,
+    recommendations: [] as Recommendation[],
+    plans: [],
+    playheadTick: 0,
+    playing: false,
+    lastAppliedPlanSnapshot: null,
+    curveEditMode: false,
+  };
+}
+
+export const useProjectStore = create<AppState>((set, get) => ({
+  project: loadStoredProject() ?? createStarterProject(),
+  past: [],
+  future: [],
+  selectedBlockId: null,
+  activeSlotStart: 0,
+  selectedPitches: [],
+  recognition: null,
+  recMode: 'none',
+  recommendations: [],
+  plans: [],
+  recommendSlotStart: 0,
+  recommendSlotDuration: 3840,
+  toast: null,
+  playing: false,
+  playheadTick: 0,
+  curveEditMode: false,
+  fillPatternId: 'block_half',
+  fillVariant: 0,
+  lastAppliedPlanSnapshot: null,
+
+  commit: (updater) =>
+    set((state) => {
+      const project = updater(state.project);
+      persistProject(project);
+      return {
+        project,
+        past: [...state.past, state.project].slice(-60),
+        future: [],
+        lastAppliedPlanSnapshot: null,
+      };
+    }),
+
+  undo: () =>
+    set((state) => {
+      const previous = state.past[state.past.length - 1];
+      if (!previous) return state;
+      persistProject(previous);
+      return {
+        project: previous,
+        past: state.past.slice(0, -1),
+        future: [state.project, ...state.future].slice(0, 60),
+        selectedBlockId: null,
+        recognition: computeRecognition(previous, state.selectedPitches),
+      };
+    }),
+
+  redo: () =>
+    set((state) => {
+      const next = state.future[0];
+      if (!next) return state;
+      persistProject(next);
+      return {
+        project: next,
+        past: [...state.past, state.project],
+        future: state.future.slice(1),
+        selectedBlockId: null,
+        recognition: computeRecognition(next, state.selectedPitches),
+      };
+    }),
+
+  newBlankProject: () => {
+    const project = createBlankProject();
+    engine.stop();
+    persistProject(project);
+    set({ project, ...resetTransient() });
+  },
+
+  loadStarterProject: () => {
+    const project = createStarterProject();
+    engine.stop();
+    persistProject(project);
+    set({ project, ...resetTransient() });
+  },
+
+  importProjectText: (text) => {
+    try {
+      const parsed = parseProjectJson(text);
+      engine.stop();
+      persistProject(parsed);
+      set({ project: parsed, ...resetTransient() });
+      get().showToast('项目已导入', 'success');
+      return null;
+    } catch (error) {
+      return (error as Error).message;
+    }
+  },
+
+  setName: (name) => get().commit((project) => ({ ...project, meta: { ...project.meta, name } })),
+
+  setKey: (tonicName, mode) => {
+    const key = keyFromSelection(tonicName, mode);
+    get().commit((project) => ({ ...project, key }));
+    const state = get();
+    set({ recognition: computeRecognition({ ...state.project, key }, state.selectedPitches) });
+  },
+
+  setTempo: (tempo) => get().commit((project) => ({ ...project, tempo: Math.min(280, Math.max(30, Math.round(tempo || 96))) })),
+  setTimeSignature: (timeSignature) => get().commit((project) => ({ ...project, timeSignature })),
+  setTier: (tier) => {
+    get().commit((project) => ({ ...project, tier }));
+    const state = get();
+    set({ recognition: computeRecognition({ ...state.project, tier }, state.selectedPitches) });
+  },
+  setPhraseBars: (bars) => get().commit((project) => ({ ...project, phraseBars: Math.min(32, Math.max(1, Math.round(bars || 4))) })),
+
+  setActiveSlot: (tick) => {
+    const project = get().project;
+    const block = chordBlockAt(project.blocks, tick) ?? project.blocks.find((item) => item.startTick === tick) ?? null;
+    set({ activeSlotStart: tick, selectedBlockId: block?.id ?? null });
+  },
+  selectBlock: (id) => {
+    const block = id ? get().project.blocks.find((item) => item.id === id) ?? null : null;
+    set({ selectedBlockId: id, activeSlotStart: block?.startTick ?? get().activeSlotStart });
+  },
+
+  togglePitch: (pitch) => {
+    const state = get();
+    const exists = state.selectedPitches.includes(pitch);
+    const pitches = exists ? state.selectedPitches.filter((item) => item !== pitch) : [...state.selectedPitches, pitch].sort((a, b) => a - b);
+    set({ selectedPitches: pitches, recognition: computeRecognition(state.project, pitches) });
+  },
+  clearPitches: () => set({ selectedPitches: [], recognition: null }),
+
+  adoptCandidate: (candidate: RecognitionCandidate) => {
+    const state = get();
+    const project = state.project;
+    const start = state.activeSlotStart;
+    const duration = barTicks(project.timeSignature);
+    const result = applyChordAtTick(project, start, duration, candidate.chord);
+    const next: Project = {
+      ...result.project,
+      blocks: result.project.blocks.map((block) =>
+        block.id === result.blockId
+          ? { ...block, recognizedFrom: { midiNotes: [...state.selectedPitches], confidence: candidate.confidence } }
+          : block,
+      ),
+    };
+    get().commit(() => next);
+    set({ selectedBlockId: result.blockId, activeSlotStart: firstEmptyBar(next) });
+    get().showToast(`已写入 ${formatChordSymbol(candidate.chord)}`, 'success');
+  },
+
+  addChordToActiveSlot: (chord: ChordSymbol) => {
+    const state = get();
+    const project = state.project;
+    const start = state.activeSlotStart;
+    const duration = barTicks(project.timeSignature);
+    const result = applyChordAtTick(project, start, duration, chord);
+    get().commit(() => result.project);
+    set({ selectedBlockId: result.blockId, activeSlotStart: firstEmptyBar(result.project) });
+    get().showToast(`已写入 ${formatChordSymbol(chord)} 到第 ${Math.floor(start / duration) + 1} 小节`, 'success');
+  },
+
+  applyChordAtSlot: (startTick, durationTicks, chord, blockId) => {
+    const result = applyChordAtTick(get().project, startTick, durationTicks, chord, blockId);
+    get().commit(() => result.project);
+    set({ selectedBlockId: result.blockId });
+    return result.blockId;
+  },
+
+  deleteBlock: (id) => {
+    const state = get();
+    let next = removeBlock(state.project, id);
+    if (next.bass.enabled) next = fillAccompaniment(next, { includeBass: true, arrangementOnly: false });
+    get().commit(() => next);
+    if (state.selectedBlockId === id) set({ selectedBlockId: null });
+    get().showToast('已删除和弦块');
+  },
+
+  toggleLock: (id) => {
+    const project = get().project;
+    const block = project.blocks.find((item) => item.id === id);
+    if (!block) return;
+    get().commit(() => patchBlock(project, id, { locked: !block.locked }));
+  },
+
+  updateVoicing: (id, patch) => {
+    get().commit((project) => {
+      const block = project.blocks.find((item) => item.id === id);
+      if (!block) return project;
+      const updated = patchBlock(project, id, { voicing: { ...block.voicing, ...patch } });
+      return arrangeProject(updated);
+    });
+  },
+
+  arrangeAll: () => {
+    get().commit((project) => arrangeProject(project));
+    get().showToast('已自动排列声部');
+  },
+
+  runFill: (options = {}) => {
+    const state = get();
+    const presetId = options.presetId ?? state.fillPatternId;
+    const variant = options.variant ?? state.fillVariant;
+    const next = fillAccompaniment(state.project, {
+      patternPresetId: presetId,
+      variant,
+      includeBass: options.withBass ?? true,
+    });
+    get().commit(() => next);
+    get().showToast('已填充伴奏与低音', 'success');
+  },
+
+  toggleBass: () => {
+    const project = get().project;
+    if (project.bass.enabled) {
+      get().commit(() => ({ ...project, bass: { ...project.bass, enabled: false } }));
+      return;
+    }
+    const notes = generateBassNotes(project.blocks, project.bass.presetId, {
+      seed: project.meta.seed,
+      timeSignature: project.timeSignature,
+      gate: project.bass.gate,
+      humanizeMs: project.bass.humanizeMs,
+      humanizeVel: project.bass.humanizeVel,
+    });
+    get().commit(() => ({ ...project, bass: { ...project.bass, enabled: true, notes } }));
+  },
+
+  setFillPattern: (presetId) => set({ fillPatternId: presetId }),
+
+  applyCurvePreset: (presetId) => {
+    const next = applyTargetPreset(get().project, presetId);
+    get().commit(() => next);
+    get().showToast('已应用色彩走向预设', 'success');
+  },
+
+  setTargetCurves: (valence, tension) =>
+    get().commit((project) => ({
+      ...project,
+      emotion: {
+        target: {
+          valence: { points: valence },
+          tension: { points: tension },
+          presetId: project.emotion.target.presetId,
+        },
+        userEdited: true,
+      },
+    })),
+
+  syncTargetToRealized: () => {
+    get().commit((project) => ({
+      ...project,
+      emotion: { target: { valence: { points: [] }, tension: { points: [] }, presetId: null }, userEdited: false },
+    }));
+    get().showToast('目标曲线已同步为实际曲线');
+  },
+
+  toggleCurveEditMode: () => set((state) => ({ curveEditMode: !state.curveEditMode })),
+
+  runOpeningRecommendations: () => {
+    const project = get().project;
+    const result = recommendOpeningChords(project, { limit: 5, slotStartTick: 0, slotDurationTicks: barTicks(project.timeSignature) });
+    set({
+      recommendations: result.recommendations,
+      recMode: 'opening',
+      recommendSlotStart: 0,
+      recommendSlotDuration: barTicks(project.timeSignature),
+      plans: [],
+    });
+  },
+
+  runNextRecommendations: () => {
+    const state = get();
+    const project = state.project;
+    const bar = barTicks(project.timeSignature);
+    const active = chordBlockAt(project.blocks, state.activeSlotStart);
+    const start = active ? active.startTick + active.durationTicks : state.activeSlotStart;
+    const duration = bar;
+    const isLast = start + duration >= project.phraseBars * bar;
+    const result = recommendNextChords(project, {
+      slotStartTick: start,
+      slotDurationTicks: duration,
+      isLastSlot: isLast,
+      ending: project.recommend.ending,
+    });
+    set({
+      recommendations: result.recommendations,
+      recMode: 'next',
+      recommendSlotStart: start,
+      recommendSlotDuration: duration,
+      activeSlotStart: start,
+      plans: [],
+    });
+    if (result.warning) get().showToast(result.warning);
+  },
+
+  applyRecommendation: (rec) => {
+    const state = get();
+    const project = state.project;
+    const start = state.recommendSlotStart;
+    const duration = state.recommendSlotDuration;
+    const result = applyChordAtTick(project, start, duration, rec.chord);
+    const arranged: Project = {
+      ...result.project,
+      blocks: result.project.blocks.map((block) =>
+        block.id === result.blockId
+          ? { ...block, notes: voicingNotes(rec.voicing.length > 0 ? rec.voicing : [48, 55, 60, 64], block) }
+          : block,
+      ),
+    };
+    get().commit(() => arranged);
+    set({
+      selectedBlockId: result.blockId,
+      activeSlotStart: start + duration,
+      recommendations: [],
+      recMode: 'none',
+    });
+    get().showToast(`已采用 ${formatChordSymbol(rec.chord)}`, 'success');
+  },
+
+  runReharmonize: () => {
+    const project = get().project;
+    if (!project.emotion.userEdited) {
+      get().showToast('请先编辑目标曲线或应用色彩走向预设', 'error');
+      return;
+    }
+    const plans = reharmonizeByCurve(project, { endTick: projectScopeTicks(project), limit: 5 });
+    set({ plans, recommendations: [], recMode: 'reharmonize' });
+    if (plans.length === 0) get().showToast('未找到可用重配方案', 'error');
+  },
+
+  runMelodyChords: () => {
+    const project = get().project;
+    if (project.melody.notes.length === 0) {
+      get().showToast('请先绘制或生成旋律', 'error');
+      return;
+    }
+    const plans = harmonizeMelody(project, {
+      startTick: 0,
+      endTick: projectScopeTicks(project),
+      rebuildSlots: project.blocks.length < 2,
+      limit: 5,
+    });
+    set({ plans, recommendations: [], recMode: 'melodyChords' });
+    if (plans.length === 0) get().showToast('未找到可用配和弦方案', 'error');
+  },
+
+  applyPlan: (plan) => {
+    const before = get().project;
+    let next = applyPlanChords(before, plan);
+    next = fillAccompaniment(next, { includeBass: next.bass.enabled });
+    get().commit(() => next);
+    set({ lastAppliedPlanSnapshot: before, plans: [], recMode: 'none', selectedBlockId: null });
+    get().showToast('已应用方案（旋律保持不变）', 'success');
+  },
+
+  revertLastPlan: () => {
+    const snapshot = get().lastAppliedPlanSnapshot;
+    if (!snapshot) return;
+    get().commit(() => snapshot);
+    set({ lastAppliedPlanSnapshot: null });
+    get().showToast('已还原到应用前的和弦');
+  },
+
+  toggleMelodyEnabled: () =>
+    get().commit((project) => ({ ...project, melody: { ...project.melody, enabled: !project.melody.enabled } })),
+
+  toggleMelodyCell: (pitch, tick) => get().commit((project) => toggleCellModel(project, pitch, tick)),
+
+  deleteMelodyNote: (id) =>
+    get().commit((project) => ({
+      ...project,
+      melody: { ...project.melody, notes: project.melody.notes.filter((note) => note.id !== id) },
+    })),
+
+  clearGeneratedMelody: () => {
+    get().commit((project) => clearGeneratedNotes(project));
+    get().showToast('已清空生成的旋律音（保留手动锚点）');
+  },
+
+  generateMelodyAction: (patch = {}) => {
+    const state = get();
+    const project = state.project;
+    if (project.blocks.length === 0) {
+      get().showToast('请先添加至少一个和弦', 'error');
+      return;
+    }
+    const config: MelodyGeneratorConfig = { ...(project.melody.generator ?? defaultGeneratorConfig()), ...patch };
+    const range = { startTick: 0, endTick: trackEndTick(project) };
+    const track = generateMelody(project, range, config);
+    const next: Project = { ...project, melody: { ...track, enabled: true } };
+    get().commit(() => next);
+    get().showToast(`已生成 ${track.notes.length} 个旋律音`, 'success');
+  },
+
+  generateAnotherMelody: () => {
+    const project = get().project;
+    const current = project.melody.generator ?? defaultGeneratorConfig();
+    get().generateMelodyAction({ variantSeed: current.variantSeed + 1 });
+  },
+
+  setGeneratorConfig: (patch) =>
+    get().commit((project) => ({
+      ...project,
+      melody: {
+        ...project.melody,
+        generator: { ...(project.melody.generator ?? defaultGeneratorConfig()), ...patch },
+      },
+    })),
+
+  play: () => {
+    const project = get().project;
+    void (async () => {
+      try {
+        await engine.play(project, { startTick: 0, endTick: trackEndTick(project) });
+        set({ playing: true, playheadTick: 0 });
+      } catch (error) {
+        get().showToast(`播放失败：${(error as Error).message}`, 'error');
+      }
+    })();
+  },
+
+  stop: () => {
+    engine.stop();
+    set({ playing: false, playheadTick: 0 });
+  },
+
+  previewChord: (pitches) => {
+    if (pitches.length === 0) return;
+    void engine.previewChord(pitches).catch((error: Error) => get().showToast(`试听失败：${error.message}`, 'error'));
+  },
+
+  previewSingle: (pitch) => {
+    void engine.previewNote(pitch, 0.45).catch((error: Error) => get().showToast(`试听失败：${error.message}`, 'error'));
+  },
+
+  syncPlayhead: () => {
+    if (!get().playing) return;
+    set({ playheadTick: engine.getPositionTick() });
+  },
+
+  showToast: (text, kind = 'info') => {
+    toastCounter += 1;
+    const toast: ToastMessage = { id: toastCounter, text, kind };
+    set({ toast });
+    setTimeout(() => {
+      if (get().toast?.id === toast.id) set({ toast: null });
+    }, 3200);
+  },
+
+  clearToast: () => set({ toast: null }),
+}));
+
+if (typeof window !== 'undefined') {
+  engine.on('ended', () => useProjectStore.setState({ playing: false, playheadTick: 0 }));
+}
+
+export function currentMelodyFit() {
+  const project = useProjectStore.getState().project;
+  if (!project.melody.enabled || project.melody.notes.length === 0) return null;
+  return evaluateMelodyFit(project, { startTick: 0, endTick: trackEndTick(project) });
+}
+
+export { engine };
