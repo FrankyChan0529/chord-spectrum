@@ -3,3 +3,9 @@
  */
 export * as theory from './theory';
 export * as recognition from './recognition';
+export * as project from './project';
+export * as emotion from './emotion';
+export * as voicing from './voicing';
+export * as melody from './melody';
+export * as recommend from './recommend';
+export * as patterns from './patterns';

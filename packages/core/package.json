@@ -1,12 +1,18 @@
 {
   "name": "@chordspec/core",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
     "./theory": "./src/theory/index.ts",
-    "./recognition": "./src/recognition/index.ts"
+    "./recognition": "./src/recognition/index.ts",
+    "./project": "./src/project/index.ts",
+    "./emotion": "./src/emotion/index.ts",
+    "./voicing": "./src/voicing/index.ts",
+    "./melody": "./src/melody/index.ts",
+    "./recommend": "./src/recommend/index.ts",
+    "./patterns": "./src/patterns/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
