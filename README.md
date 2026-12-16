@@ -2,20 +2,56 @@
 
 可视化、可试听、可解释的和弦与旋律编曲工作台。设计基线见 [和弦编曲工具设计稿.md](./和弦编曲工具设计稿.md)（v1.1）。
 
-## 当前进度
+## 功能概览
 
-- 已落地工程基线：pnpm workspace、TypeScript 严格模式、Vitest、ESLint 质量门禁（文件/函数规模、复杂度、深度、参数、循环依赖）。
-- 已实现 `@chordspec/core` 的 `theory`（音高/音程/调式/70 种和弦品质/拼写/级数分析）与 `recognition`（模板评分、斜线/转位、根音省略、冲突与信息不足处理、理由与高阶提示）。
+- **选音识别**：屏幕钢琴键盘选音，Top 3 候选、置信度、覆盖/缺失/多余音、中文理由、冲突提示、2 音级预览、高阶方向性提示。
+- **和弦库**：三档 70 种品质（基础 8 / 扩展 22 / 高阶 70），按当前档位过滤，支持试听与写入槽位。
+- **和弦时间轴与排列**：0.5–3.2 排列风格（smooth/close/open/rootless）、转位、声部进行 DP 与旋律避让；锁定/删除/试听。
+- **情绪模型与曲线**：明暗 V × 张力 T 评分、语境修正、实际/目标双曲线、可拖拽目标曲线、12 个色彩走向预设、贴合度评分。
+- **推荐与重配**：首和弦推荐、下一步推荐（可解释 breakdown）、按曲线重配、为旋律配和弦（束搜索 Top 5、多样性去重、锁定保留、A/B 还原）。
+- **伴奏与低音**：4 柱式 + 4 分解、换一个变体、确定性随机、三种低音预设，一键填充不改旋律。
+- **旋律**：手动卷帘编辑（1/8 网格、单声部）、5 个生成预设、密度/结尾/曲线来源、手动锚点保护、动机检测。
+- **旋律—和弦贴合度**：逐音角色、五档总评、未配和弦/部分覆盖、冲突清单与延音碰撞。
+- **播放与导出**：Web Audio 实时播放（前瞻调度），MIDI（SMF Format 1）、WAV 混音/分轨、MusicXML 4.0、项目 JSON、快速 Demo WAV、分享文案、PNG 分享卡片、ZIP 分享包；项目自动保存与撤销/重做。
 
-## 常用命令
+## 快速开始
 
 ```bash
-pnpm install        # 安装依赖（.npmrc 指定本地 store 与 hoisted 链接）
-pnpm typecheck      # 全仓类型检查
-pnpm lint           # ESLint 质量门禁
-pnpm test           # 单元测试
-pnpm test:coverage  # 覆盖率（core 阈值 行 85 / 分支 80）
-pnpm check          # typecheck + lint + test
+pnpm install
+pnpm --filter @chordspec/web dev        # http://localhost:5173
+# 或构建并预览静态产物
+pnpm --filter @chordspec/web build
+pnpm --filter @chordspec/web preview    # http://localhost:4173
 ```
 
-文档入口：[CONTRIBUTING.md](./docs/CONTRIBUTING.md)、[模块文档](./docs/modules/)、[里程碑](./docs/roadmap.md)、[开发环境 runbook](./docs/runbooks/dev-setup.md)。
+质量门禁：
+
+```bash
+pnpm check                              # typecheck + lint + 188 项单元测试
+pnpm --filter @chordspec/core test:coverage
+```
+
+## 仓库结构
+
+```
+apps/web                  React 19 + Vite + Zustand 工作台（可静态部署的 PWA）
+packages/core             theory / recognition / project / emotion / voicing / melody / recommend / patterns
+packages/export           MIDI / WAV / MusicXML / JSON / 分享文案 / ZIP
+packages/audio            音色注册 / 纯 TS 离线 PCM 渲染 / Web Audio 实时引擎
+docs                      使用说明 / API / 部署 / 架构 ADR / 模块 README / 算法与校准 / 里程碑
+```
+
+## 文档入口
+
+- [使用说明 USAGE](./docs/USAGE.md)
+- [API 接口文档](./docs/API.md)
+- [部署指南 DEPLOYMENT](./docs/DEPLOYMENT.md)
+- [贡献规范 CONTRIBUTING](./docs/CONTRIBUTING.md)
+- [开发路线图 roadmap](./docs/roadmap.md)
+- [核心模块说明](./docs/modules/core/README.md)、[theory](./docs/modules/core/theory/README.md)、[recognition](./docs/modules/core/recognition/README.md)
+- [开发环境 runbook](./docs/runbooks/dev-setup.md)、[构建发布 runbook](./docs/runbooks/build-release.md)
+- [变更日志](./docs/CHANGELOG.md)、[经验沉淀](./docs/lessons-learned.md)、[平台矩阵](./docs/platform-matrix.md)
+
+## 已知边界（M3 待办）
+
+桌面客户端（Tauri 2 三平台安装包、原生菜单/对话框/系统分享、SF2/SFZ 导入）、采样包下载管理、MusicXML 打谱软件导入验证与三平台音频/Canvas 验收尚未包含在本版本；当前交付为可直接静态部署运行的 Web 应用。

@@ -43,9 +43,12 @@ pnpm check                   # typecheck + lint + test
 - 测试文件以 `*.test.ts` 置于各模块 `__tests__/`；共享夹具放 `fixtures.ts`。
 - 覆盖率阈值配置在 `packages/core/vitest.config.ts`。
 
-## 5. 当前阶段验证记录
+## 5. 当前阶段验证记录（v1.0.0）
 
-- `pnpm typecheck`：通过
+- `pnpm typecheck`：通过（core / export / audio / web）
 - `pnpm lint`：通过（0 error / 0 warning）
-- `pnpm test`：6 个测试文件、123 项测试通过
-- `pnpm --filter @chordspec/core test:coverage`：语句/行 90.83%、分支 87.72%（通过阈值）
+- `pnpm test`：188 项测试通过（core 171、export 9、audio 4、web 4）
+- `pnpm --filter @chordspec/core test:coverage`：通过阈值（行 ≥ 85%、分支 ≥ 80%）
+- `pnpm build`：Web 生产构建通过（`apps/web/dist`，首屏 JS gzip ≈ 126 KB）
+- `pnpm dev`：http://localhost:5173；`pnpm preview`：http://localhost:4173
+- 浏览器 E2E：加载、选音识别、采用、下一和弦推荐、按曲线重配、生成/换一个旋律、为旋律配和弦并应用、WAV Demo、PNG 分享卡片均通过且无控制台错误

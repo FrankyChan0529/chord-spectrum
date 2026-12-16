@@ -2,12 +2,39 @@
 
 格式参考 Keep a Changelog。
 
+## [1.0.0] - 2026-12-17
+
+Web V1 交付：核心算法、导出、音频合成与工作台闭环。
+
+### Added
+
+- `@chordspec/core/project`：Project/ChordBlock/MelodyTrack/BassTrack 数据模型、默认项目、单声部不变量、结构校验与 `.csp.json` 往返。
+- `@chordspec/core/emotion`：明暗 V × 张力 T 评分、语境修正、单调三次插值、实际/目标曲线采样与贴合度、12 个色彩走向预设。
+- `@chordspec/core/voicing`：三/七/扩展和弦排列候选、转位、根音省略、声部进行动态规划与旋律避让。
+- `@chordspec/core/melody`：逐音角色分类、跨和弦分段与延留碰撞、五档贴合度、曲线驱动旋律生成（5 预设、手动锚点保护、确定性）、动机检测。
+- `@chordspec/core/recommend`：首和弦推荐、下一步推荐、束搜索「按曲线重配」与「为旋律配和弦」、Top 5 多样性去重、可解释理由与方案应用。
+- `@chordspec/core/patterns`：4 种柱式 + 4 种分解伴奏、3 种低音预设、确定性随机与变体、一键填充（不改旋律）。
+- `@chordspec/export`：MIDI（SMF Format 1，Conductor/Chords/Bass/Melody）、WAV（16/24-bit PCM 与 TPDF 抖动）、MusicXML 4.0、项目 JSON、分享文案、STORE ZIP 分享包、Demo 文件名。
+- `@chordspec/audio`：13 种音色注册与采样回退、纯 TypeScript 离线立体声 PCM 合成（峰值限幅 −1 dBFS）、Web Audio 实时播放引擎（前瞻调度、80 声部上限、位置推导）。
+- `apps/web`：React 19 + Vite + Zustand 工作台，包含选音识别钢琴键盘、和弦库、和弦时间轴、可拖拽情绪曲线编辑器、旋律卷帘、和弦检视器、推荐/重配面板、导出与快速分享面板、本地自动保存、撤销/重做、空格播放、快捷键；PWA manifest。
+- 文档：`USAGE.md`、`API.md`、`DEPLOYMENT.md`、`runbooks/build-release.md`、`modules/core/README.md`。
+- 测试：新增 65 项单元测试（合计 188 项），并通过浏览器端到端验收。
+
+### Changed
+
+- 根 `tsconfig.base.json` 增加 `paths`，Vite/Vitest 增加包别名，规避 Windows 非 ASCII 路径下 pnpm workspace junction 失效问题。
+- 根脚本新增 `build` / `preview`；Web 应用纳入 `pnpm -r test`。
+
+### Known Limitations
+
+- 桌面 Tauri 2 客户端与三平台安装包、SF2/SFZ 导入、采样包下载、MusicXML 打谱软件人工导入验证属于 M3，尚未交付。
+
 ## [Unreleased]
 
 ### Added
 
-- 工程基线：pnpm workspace（`packages/*`、`apps/*`）、TypeScript 严格模式、ESLint 质量门禁（文件/函数规模、复杂度、深度、参数、循环依赖、`core` 依赖边界）、Vitest 与覆盖率阈值。
-- `@chordspec/core/theory`：音高与音名解析、音程名称、调式与调号、70 种品质的三档和弦 DSL 表（基础 8 / 扩展 14 / 高阶 48）、拼写引擎、和弦符号构造/命名/移调/比较、调性关系与罗马数字、功能角色标签。
-- `@chordspec/core/recognition`：和弦识别（模板评分、原位/转位/斜线低音、高阶根音省略、确定性排序、置信度、缺失/额外音与中文理由、冲突三音与信息不足、2 音级低音预览、高阶方向性提示）。
-- 测试：123 项单元测试（设计稿典型样例、70 品质原位回归、840 组原位性质测试、移调不变性、斜线与边界用例）。
-- 文档体系：`CONTRIBUTING.md`、`roadmap.md`、模块 README（theory / recognition）、`algorithms/recognition.md`、`calibration/recognition-v1.1.md`、ADR-0001/0002、`runbooks/dev-setup.md`、`lessons-learned.md`、`platform-matrix.md`。
+- 工程基线：pnpm workspace（`packages/*`、`apps/*`）、TypeScript 严格模式、ESLint 质量门禁、Vitest 与覆盖率阈值。
+- `@chordspec/core/theory`：音高与音名、音程、调式与调号、70 种品质三档表、拼写、和弦符号、调性关系与罗马数字。
+- `@chordspec/core/recognition`：模板评分、转位/斜线、根音省略、排序、置信度、理由、冲突与信息不足、高阶提示。
+- 测试：123 项单元测试（设计稿样例、70 品质原位回归、840 组原位性质测试）。
+- 文档体系：CONTRIBUTING、roadmap、模块 README、算法说明、校准记录、ADR、runbook、lessons-learned、platform-matrix。
