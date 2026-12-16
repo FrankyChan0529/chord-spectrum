@@ -37,13 +37,20 @@ export function buildRawCandidates(args: CandidateSearchArgs): RawCandidate[] {
   return results;
 }
 
-/** 计算每个候选的置信度并写回：0.7 × match + 0.3 × margin（设计稿 4.2.2）。 */
+/**
+ * 计算每个候选的置信度并写回：0.7 × match + 0.3 × margin（设计稿 4.2.2）。
+ * 置信度仅用于界面提示：对排序靠后的候选做单调不增封顶，避免第 3 名因「与第 4 名差距大」
+ * 反而显示得比第 2 名更可信（并列候选间的 margin 差异）。
+ */
 export function attachConfidence(sorted: RawCandidate[]): void {
+  let previous = 1;
   for (let index = 0; index < sorted.length; index += 1) {
     const current = sorted[index];
     if (!current) continue;
     const next = sorted[index + 1];
-    current.confidence = computeConfidence(current, next);
+    const raw = computeConfidence(current, next);
+    current.confidence = Math.min(raw, previous);
+    previous = current.confidence;
   }
 }
 

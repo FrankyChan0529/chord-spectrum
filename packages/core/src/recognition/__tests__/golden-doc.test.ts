@@ -45,6 +45,15 @@ describe('设计稿 4.2.3 典型识别样例', () => {
     expect(result.candidates.length).toBeGreaterThanOrEqual(1);
   });
 
+  it('候选置信度随排序单调不增（界面提示一致）', () => {
+    const result = run('C4 E4 G4', 'basic');
+    const confidences = result.candidates.map((candidate) => candidate.confidence);
+    expect(confidences.length).toBeGreaterThanOrEqual(2);
+    for (let i = 1; i < confidences.length; i += 1) {
+      expect(confidences[i] ?? 0).toBeLessThanOrEqual(confidences[i - 1] ?? 1);
+    }
+  });
+
   it('同一音组两解：C E G A 首选 C6，Am7/C 位于其次', () => {
     const result = run('C4 E4 G4 A4', 'extended', { maxCandidates: 5 });
     const names = result.candidates.map((candidate) => formatChordSymbol(candidate.chord));

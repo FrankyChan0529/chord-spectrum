@@ -3,8 +3,9 @@ import { useProjectStore } from '../store/projectStore';
 import { formatChordSymbol, pitchToNoteName, withPrettyAccidentals } from '@chordspec/core/theory';
 
 const WHITE_PCS = new Set([0, 2, 4, 5, 7, 9, 11]);
+// 两八度 C3–B4（14 白键 + 10 黑键），适配 312px 侧栏宽度并保留常用识别音区
 const LOW = 48;
-const HIGH = 83;
+const HIGH = 71;
 
 interface KeyLayout {
   pitch: number;
