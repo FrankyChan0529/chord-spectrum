@@ -60,7 +60,7 @@ export interface AppState {
   clearPitches: () => void;
   adoptCandidate: (candidate: RecognitionCandidate) => void;
 
-  addChordToActiveSlot: (chord: ChordSymbol) => void;
+  addChordToActiveSlot: (chord: ChordSymbol, inversion?: number | 'auto') => void;
   applyChordAtSlot: (startTick: number, durationTicks: number, chord: ChordSymbol, blockId?: string) => string | null;
   deleteBlock: (id: string) => void;
   toggleLock: (id: string) => void;

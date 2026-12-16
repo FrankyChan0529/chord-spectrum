@@ -8,6 +8,7 @@ import {
   toggleMelodyCell,
   projectScopeTicks,
   melodySoloPreviewProject,
+  inversionFromChord,
 } from '../model';
 import { barTicks } from '@chordspec/core/project';
 import { createChord } from '@chordspec/core/theory';
@@ -47,6 +48,25 @@ describe('web 工作台模型辅助', () => {
     expect(added.melody.notes[0]?.source).toBe('manual');
     const removed = toggleMelodyCell(added, 72, 480);
     expect(removed.melody.notes).toHaveLength(0);
+  });
+
+  it('和弦转位：写入时指定转位后低音为对应和弦音，可从识别斜线低音推导转位', () => {
+    const blank = createBlankProject();
+    const first = applyChordAtTick(blank, 0, barTicks(blank.timeSignature), createChord('C', 'maj'), undefined, 1);
+    const block = first.project.blocks[0];
+    expect(block?.voicing.inversion).toBe(1);
+    const pitches = (block?.notes ?? []).map((note) => note.pitch).sort((a, b) => a - b);
+    expect(pitches.length).toBeGreaterThanOrEqual(3);
+    expect((pitches[0] ?? 0) % 12).toBe(4); // 第一转位：E 在低音
+
+    const second = applyChordAtTick(blank, 0, barTicks(blank.timeSignature), createChord('C', 'maj'), undefined, 2);
+    const secondPitches = (second.project.blocks[0]?.notes ?? []).map((note) => note.pitch).sort((a, b) => a - b);
+    expect((secondPitches[0] ?? 0) % 12).toBe(7); // 第二转位：G 在低音
+
+    expect(inversionFromChord(createChord('C', 'maj', { bassPc: 4 }))).toBe(1);
+    expect(inversionFromChord(createChord('C', 'maj7', { bassPc: 11 }))).toBe(3);
+    expect(inversionFromChord(createChord('C', 'maj'))).toBe('auto');
+    expect(inversionFromChord(createChord('C', 'maj', { bassPc: 2 }))).toBe('auto'); // C/D 非和弦音斜线低音不映射为转位
   });
 
   it('旋律独立试听视图：仅旋律静音和弦与低音，旋律+和弦保留和弦', () => {

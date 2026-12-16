@@ -1,10 +1,26 @@
 import { useMemo } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import { barTicks, projectTotalTicks } from '@chordspec/core/project';
-import { analyzeChord, formatChordSymbol } from '@chordspec/core/theory';
+import { analyzeChord, formatChordSymbol, pcOf, qualityById } from '@chordspec/core/theory';
 import { scoreChord } from '@chordspec/core/emotion';
 import { PATTERN_PRESETS } from '@chordspec/core/patterns';
 import { Icon } from './Icon';
+
+const INVERSION_LABELS = ['原位', '第一转位', '第二转位', '第三转位'];
+
+/** 根据块的 voicing.inversion（或实际最低音）推导转位标签，用于时间轴提示。 */
+function blockInversionLabel(block: { chord: { rootPc: number; quality: string }; voicing: { inversion: number | 'auto' }; notes: { pitch: number }[] }): string {
+  const ordered = [...qualityById(block.chord.quality).tones].sort((a, b) => a.semitones - b.semitones);
+  let index = 0;
+  if (typeof block.voicing.inversion === 'number') {
+    index = block.voicing.inversion;
+  } else if (block.notes.length > 0) {
+    const bassPc = pcOf(Math.min(...block.notes.map((note) => note.pitch)));
+    index = ordered.findIndex((tone) => pcOf(block.chord.rootPc + tone.semitones) === bassPc);
+  }
+  if (index <= 0) return '';
+  return INVERSION_LABELS[index] ?? `转位 ${index}`;
+}
 
 export function ChordTimeline() {
   const store = useProjectStore();
@@ -119,7 +135,12 @@ export function ChordTimeline() {
             >
               <span className="chord-name" style={{ fontSize: 14 }}>{formatChordSymbol(block.chord)}</span>
               <span className="dim mono">
-                {info?.roman} {block.locked ? '· 已锁定' : ''}
+                {info?.roman}
+                {(() => {
+                  const inv = blockInversionLabel(block);
+                  return inv ? ` · ${inv}` : '';
+                })()}
+                {block.locked ? ' · 已锁定' : ''}
               </span>
               <div className="block-bars" title={`V ${info?.v ?? '-'} / T ${info?.t ?? '-'}`}>
                 <span className="v" style={{ width: `${info?.v ?? 0}%` }} />

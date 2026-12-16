@@ -13,7 +13,7 @@ import {
   type NoteEvent,
   type Project,
 } from '@chordspec/core/project';
-import { createChord, createKey, type ChordSymbol } from '@chordspec/core/theory';
+import { createChord, createKey, qualityById, type ChordSymbol } from '@chordspec/core/theory';
 import { getColorPreset, presetToTarget } from '@chordspec/core/emotion';
 import { arrangeProject, fillAccompaniment } from '@chordspec/core/patterns';
 import { generateMelody } from '@chordspec/core/melody';
@@ -86,13 +86,14 @@ export interface SlotApplyResult {
   blockId: string;
 }
 
-/** 在指定槽位写入/替换和弦并自动排列（保留占位音符；不改旋律）。 */
+/** 在指定槽位写入/替换和弦并自动排列（保留占位音符；不改旋律）。inversion 省略时沿用原块设置。 */
 export function applyChordAtTick(
   project: Project,
   startTick: number,
   durationTicks: number,
   chord: ChordSymbol,
   existingId?: string,
+  inversion?: number | 'auto',
 ): SlotApplyResult {
   const existing = existingId ? project.blocks.find((block) => block.id === existingId) : project.blocks.find((block) => block.startTick === startTick);
   let blocks;
@@ -100,15 +101,31 @@ export function applyChordAtTick(
   if (existing) {
     blockId = existing.id;
     blocks = project.blocks.map((block) =>
-      block.id === existing.id ? { ...block, chord, recognizedFrom: undefined } : block,
+      block.id === existing.id
+        ? {
+            ...block,
+            chord,
+            recognizedFrom: undefined,
+            voicing: inversion === undefined ? block.voicing : { ...block.voicing, inversion },
+          }
+        : block,
     );
   } else {
     const block = createBlock({ startTick, durationTicks, chord });
+    if (inversion !== undefined) block.voicing = { ...block.voicing, inversion };
     blockId = block.id;
     blocks = [...project.blocks, block].sort((a, b) => a.startTick - b.startTick);
   }
   const next = arrangeProject({ ...project, blocks });
   return { project: next, blockId };
+}
+
+/** 从识别候选的斜线/转位低音推导 voicing 转位序号；低音为根音或非和弦音时返回 'auto'。 */
+export function inversionFromChord(chord: ChordSymbol): number | 'auto' {
+  if (chord.bassPc === undefined || chord.bassPc === null || chord.bassPc === chord.rootPc) return 'auto';
+  const ordered = [...qualityById(chord.quality).tones].sort((a, b) => a.semitones - b.semitones);
+  const index = ordered.findIndex((tone) => (chord.rootPc + tone.semitones) % 12 === chord.bassPc);
+  return index > 0 ? index : 'auto';
 }
 
 /** 删除和弦块。 */

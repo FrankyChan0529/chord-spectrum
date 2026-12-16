@@ -33,6 +33,7 @@ import {
   firstEmptyBar,
   keyFromSelection,
   loadStoredProject,
+  inversionFromChord,
   melodySoloPreviewProject,
   patchBlock,
   persistProject,
@@ -203,7 +204,8 @@ export const useProjectStore = create<AppState>((set, get) => ({
     const project = state.project;
     const start = state.activeSlotStart;
     const duration = barTicks(project.timeSignature);
-    const result = applyChordAtTick(project, start, duration, candidate.chord);
+    const inversion = inversionFromChord(candidate.chord);
+    const result = applyChordAtTick(project, start, duration, candidate.chord, undefined, inversion);
     const next: Project = {
       ...result.project,
       blocks: result.project.blocks.map((block) =>
@@ -217,12 +219,12 @@ export const useProjectStore = create<AppState>((set, get) => ({
     get().showToast(`已写入 ${formatChordSymbol(candidate.chord)}`, 'success');
   },
 
-  addChordToActiveSlot: (chord: ChordSymbol) => {
+  addChordToActiveSlot: (chord: ChordSymbol, inversion: number | 'auto' = 'auto') => {
     const state = get();
     const project = state.project;
     const start = state.activeSlotStart;
     const duration = barTicks(project.timeSignature);
-    const result = applyChordAtTick(project, start, duration, chord);
+    const result = applyChordAtTick(project, start, duration, chord, undefined, inversion);
     get().commit(() => result.project);
     set({ selectedBlockId: result.blockId, activeSlotStart: firstEmptyBar(result.project) });
     get().showToast(`已写入 ${formatChordSymbol(chord)} 到第 ${Math.floor(start / duration) + 1} 小节`, 'success');
