@@ -44,6 +44,7 @@ docs                      使用说明 / API / 部署 / 架构 ADR / 模块 READ
 
 ## 文档入口
 
+- [PDF 使用说明书](./docs/和弦色谱ChordSpectrum_使用说明书.pdf)（在线下载：https://frankychan0529.github.io/chord-spectrum/ChordSpectrum-User-Manual.pdf）
 - [使用说明 USAGE](./docs/USAGE.md)
 - [API 接口文档](./docs/API.md)
 - [部署指南 DEPLOYMENT](./docs/DEPLOYMENT.md)

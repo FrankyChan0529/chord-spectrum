@@ -2,6 +2,12 @@
 
 格式参考 Keep a Changelog。
 
+## [1.1.7] - 2026-12-17
+
+### Added
+
+- 新增中文 PDF 使用说明书（9 页，含封面、产品简介、界面结构、快速上手、功能详解、导出分享、快捷键、数据隐私、FAQ 与版本边界）：`docs/和弦色谱ChordSpectrum_使用说明书.pdf`；同时发布到 Web 站点 `/ChordSpectrum-User-Manual.pdf` 供在线下载。
+
 ## [1.1.6] - 2026-12-17
 
 ### Fixed
