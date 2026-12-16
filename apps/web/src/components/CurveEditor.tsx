@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import { emotionAt, sampleProjectCurves } from '@chordspec/core/emotion';
 import { COLOR_PRESET_FAMILY_NAMES, COLOR_TRAJECTORY_PRESETS } from '@chordspec/core/emotion';
+import { barTicks } from '@chordspec/core/project';
 import { projectScopeTicks } from '../store/model';
 
 const WIDTH = 1000;
@@ -38,7 +39,8 @@ export function CurveEditor() {
   const svgRef = useRef<SVGSVGElement>(null);
   const dragging = useRef<{ kind: 'v' | 't'; index: number } | null>(null);
   const end = projectScopeTicks(project);
-  const bar = (project.phraseBars > 0 ? end / project.phraseBars : 3840) || 3840;
+  // 使用真实拍号小节长度，旋律/和弦超出乐句长度时按实际小节数扩展并横向滚动
+  const bar = Math.max(1, barTicks(project.timeSignature));
 
   const sampled = useMemo(() => sampleProjectCurves(project, 0, end), [project, end]);
   const anchors = useMemo(
@@ -73,7 +75,7 @@ export function CurveEditor() {
     dragging.current = null;
   };
 
-  const barCount = Math.max(1, Math.round(end / Math.max(1, bar)));
+  const barCount = Math.max(1, Math.ceil(end / Math.max(1, bar)));
 
   return (
     <section className="panel">
@@ -114,10 +116,21 @@ export function CurveEditor() {
           {project.emotion.userEdited ? '目标曲线：手动/预设（可拖动 5 个锚点）' : '目标曲线：自动跟随实际'}
         </span>
       </div>
+      <div className="curve-scroll">
       <svg
         ref={svgRef}
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-        style={{ width: '100%', height: 220, background: 'var(--bg-input)', borderRadius: 6, border: '1px solid var(--border)', touchAction: 'none' }}
+        preserveAspectRatio="none"
+        style={{
+          width: '100%',
+          minWidth: `${Math.max(620, barCount * 104)}px`,
+          height: 220,
+          background: 'var(--bg-input)',
+          borderRadius: 6,
+          border: '1px solid var(--border)',
+          touchAction: 'none',
+          display: 'block',
+        }}
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}
         onPointerLeave={endDrag}
@@ -174,6 +187,7 @@ export function CurveEditor() {
           <line x1={xOf(store.playheadTick % end, end)} x2={xOf(store.playheadTick % end, end)} y1={PAD_T} y2={HEIGHT - PAD_B} stroke="var(--accent)" strokeWidth={2} />
         )}
       </svg>
+      </div>
       <div className="dim">
         实线 = 实际曲线；虚线 = 目标曲线；{store.curveEditMode ? '拖动空心节点可修改目标曲线（吸附 1/4 拍，限制 0–100）' : '切换「编辑目标」后可拖动节点，或在上方应用 12 个色彩走向预设'}
       </div>

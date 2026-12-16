@@ -3,7 +3,7 @@ import { useProjectStore } from '../store/projectStore';
 import { barTicks, projectTotalTicks } from '@chordspec/core/project';
 import { analyzeChord, formatChordSymbol, pcOf, qualityById } from '@chordspec/core/theory';
 import { scoreChord } from '@chordspec/core/emotion';
-import { PATTERN_PRESETS } from '@chordspec/core/patterns';
+import { BASS_PRESETS, PATTERN_PRESETS } from '@chordspec/core/patterns';
 import { Icon } from './Icon';
 
 const INVERSION_LABELS = ['原位', '第一转位', '第二转位', '第三转位'];
@@ -91,14 +91,30 @@ export function ChordTimeline() {
           >
             换一个
           </button>
-          <label className="row tight small" title="启用/关闭低音轨">
+          <label className="row tight small" title="启用/关闭低音轨（跟随转位低音与斜线低音）">
             <input type="checkbox" checked={project.bass.enabled} onChange={store.toggleBass} />
             低音轨
+          </label>
+          <select
+            aria-label="低音预设"
+            title="低音型：跟随和弦实际低音（含转位）"
+            value={project.bass.presetId}
+            onChange={(event) => store.setBassPreset(event.target.value)}
+            style={{ opacity: project.bass.enabled ? 1 : 0.5 }}
+          >
+            {BASS_PRESETS.map((preset) => (
+              <option key={preset.id} value={preset.id}>{preset.name}</option>
+            ))}
+          </select>
+          <label className="row tight small" title="开启后和弦排列重心下移并避开旋律高音与半音碰撞">
+            <input type="checkbox" checked={project.chords.avoidMelody} onChange={store.toggleAvoidMelody} />
+            避让旋律
           </label>
           <button onClick={store.arrangeAll}>自动排列</button>
         </div>
       </div>
-      <div className="timeline" data-testid="chord-timeline">
+      <div className="timeline-scroll">
+      <div className="timeline" data-testid="chord-timeline" style={{ minWidth: `${Math.max(640, bars * 112)}px` }}>
         {Array.from({ length: bars }, (_, index) => {
           const tick = Math.floor(totalTicks / bars) * index;
           const width = 100 / bars;
@@ -183,6 +199,7 @@ export function ChordTimeline() {
           );
         })}
         {store.playing && <div className="playhead" style={{ left: playheadLeft }} />}
+      </div>
       </div>
       <div className="timeline-foot">
         <span>点击空白小节选择写入槽位；点击和弦块查看检视器；拖拽下方曲线节点编辑目标；旋律卷帘支持点击增删音符。</span>

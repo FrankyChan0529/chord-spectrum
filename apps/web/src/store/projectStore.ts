@@ -296,6 +296,31 @@ export const useProjectStore = create<AppState>((set, get) => ({
     get().commit(() => ({ ...project, bass: { ...project.bass, enabled: true, notes } }));
   },
 
+  setBassPreset: (presetId) => {
+    const project = get().project;
+    const bass = { ...project.bass, presetId };
+    let next: Project = { ...project, bass };
+    if (project.bass.enabled) {
+      const notes = generateBassNotes(project.blocks, presetId, {
+        seed: project.meta.seed,
+        timeSignature: project.timeSignature,
+        gate: project.bass.gate,
+        humanizeMs: project.bass.humanizeMs,
+        humanizeVel: project.bass.humanizeVel,
+      });
+      next = { ...next, bass: { ...bass, notes } };
+    }
+    get().commit(() => next);
+  },
+
+  toggleAvoidMelody: () => {
+    const project = get().project;
+    const chords = { ...project.chords, avoidMelody: !project.chords.avoidMelody };
+    const next = arrangeProject({ ...project, chords });
+    get().commit(() => next);
+    get().showToast(project.chords.avoidMelody ? '已关闭伴奏避让旋律' : '已开启伴奏避让旋律（和弦低声部下移）');
+  },
+
   setFillPattern: (presetId) => set({ fillPatternId: presetId }),
 
   applyCurvePreset: (presetId) => {

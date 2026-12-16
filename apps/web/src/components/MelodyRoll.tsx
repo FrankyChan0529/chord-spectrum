@@ -9,8 +9,16 @@ import {
 } from '@chordspec/core/melody';
 import { COLOR_TRAJECTORY_PRESETS } from '@chordspec/core/emotion';
 import { defaultGeneratorConfig } from '@chordspec/core/project';
-import type { MelodyPresetId } from '@chordspec/core/project';
+import type { MelodyPresetId, NoteEvent } from '@chordspec/core/project';
+import { trackEndTick } from '../store/model';
 import { Icon } from './Icon';
+
+const RANGE_OPTIONS: { label: string; value: [number, number] }[] = [
+  { label: '中低音区 C3–C5', value: [48, 72] },
+  { label: '标准音区 C4–C6', value: [60, 84] },
+  { label: '高音区 C5–C7', value: [72, 96] },
+  { label: '宽广音域 C3–C7', value: [48, 96] },
+];
 
 const VIEW_W = 1000;
 const VIEW_H = 200;
@@ -40,13 +48,18 @@ export function MelodyRoll() {
   const store = useProjectStore();
   const project = store.project;
   const bar = barTicks(project.timeSignature);
-  const totalTicks = Math.max(project.phraseBars * bar, 3840);
+  // 旋律可能长于乐句/和弦范围：以整段有内容的最远结束点为准，并支持横向滚动
+  const totalTicks = Math.max(trackEndTick(project), 3840);
+  const totalBars = Math.max(1, Math.ceil(totalTicks / bar));
+  const rollWidth = Math.max(560, totalBars * 112);
   const fit = useMemo(
-    () => evaluateMelodyFit(project, { startTick: 0, endTick: Math.max(totalTicks, project.melody.notes.reduce((max, note) => Math.max(max, note.startTick + note.durationTicks), 0)) }),
+    () => evaluateMelodyFit(project, { startTick: 0, endTick: totalTicks }),
     [project, totalTicks],
   );
   const roleById = useMemo(() => new Map(fit.noteResults.map((result) => [result.noteId, result.role])), [fit]);
   const config = project.melody.generator ?? defaultGeneratorConfig();
+  const rangeKey = `${config.range[0]}-${config.range[1]}`;
+  const rangeValue = RANGE_OPTIONS.some((option) => `${option.value[0]}-${option.value[1]}` === rangeKey) ? rangeKey : '60-84';
 
   const handleSvgClick = (event: React.MouseEvent<SVGSVGElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -70,6 +83,7 @@ export function MelodyRoll() {
             <>
               <span className={`chip ${fitClass(fit.level)}`} data-testid="melody-fit-badge">
                 {fit.level} · {fit.coverage === 'none' ? '未配和弦' : fit.fit}
+                {fit.coverage === 'partial' ? ' · 部分未配和弦' : ''}
               </span>
               <span className="chip bad">冲突 {fit.conflictList.length}</span>
             </>
@@ -102,6 +116,19 @@ export function MelodyRoll() {
             style={{ width: 70, verticalAlign: 'middle' }}
           />
         </label>
+        <select
+          aria-label="旋律音域"
+          title="生成旋律使用的音域"
+          value={rangeValue}
+          onChange={(event) => {
+            const found = RANGE_OPTIONS.find((option) => `${option.value[0]}-${option.value[1]}` === event.target.value);
+            if (found) store.setGeneratorConfig({ range: found.value });
+          }}
+        >
+          {RANGE_OPTIONS.map((option) => (
+            <option key={option.label} value={`${option.value[0]}-${option.value[1]}`}>{option.label}</option>
+          ))}
+        </select>
         <select
           aria-label="结尾"
           value={config.ending}
@@ -161,7 +188,52 @@ export function MelodyRoll() {
         <button onClick={store.runMelodyChords}>为旋律配和弦</button>
       </div>
       <MelodySoloBanner />
-      <svg className="roll" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} onClick={handleSvgClick} data-testid="melody-roll" preserveAspectRatio="none">
+      <MelodyRollGrid notes={project.melody.notes} roleById={roleById} totalTicks={totalTicks} bar={bar} rollWidth={rollWidth} onClick={handleSvgClick} />
+      <div className="row small">
+        <span className="dim">
+          在卷帘中点击空格添加 1/8 音符（手动锚点），点击已有音符删除；共 {totalBars} 小节，超出乐句长度时可横向滚动查看更长旋律。
+        </span>
+        {(['chordTone', 'colorTone', 'passingOrNeighbor', 'tensionPassing', 'caution', 'clash', 'unharmonized'] as MelodyRole[]).map((role) => (
+          <span key={role} className="chip">
+            <span style={{ width: 8, height: 8, borderRadius: 2, background: roleColor(role), display: 'inline-block' }} />
+            {ROLE_LABELS[role]} {fit.roleCounts[role] ?? 0}
+          </span>
+        ))}
+      </div>
+      {fit.conflictList.length > 0 && (
+        <ul className="reasons">
+          {fit.conflictList.slice(0, 3).map((conflict) => (
+            <li key={conflict.noteId}>{conflict.reason}</li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+interface MelodyRollGridProps {
+  notes: NoteEvent[];
+  roleById: Map<string, MelodyRole>;
+  totalTicks: number;
+  bar: number;
+  rollWidth: number;
+  onClick: (event: React.MouseEvent<SVGSVGElement>) => void;
+}
+
+function MelodyRollGrid({ notes, roleById, totalTicks, bar, rollWidth, onClick }: MelodyRollGridProps) {
+  const deleteNote = useProjectStore((state) => state.deleteMelodyNote);
+  const playing = useProjectStore((state) => state.playing);
+  const playheadTick = useProjectStore((state) => state.playheadTick);
+  return (
+    <div className="roll-scroll">
+      <svg
+        className="roll"
+        viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+        onClick={onClick}
+        data-testid="melody-roll"
+        preserveAspectRatio="none"
+        style={{ width: `${rollWidth}px`, minWidth: '100%' }}
+      >
         {Array.from({ length: ROW_COUNT }, (_, index) => {
           const pitch = HIGH_PITCH - index;
           const y = PAD_TOP + index * ROW_H;
@@ -184,7 +256,7 @@ export function MelodyRoll() {
         {Array.from({ length: Math.ceil(totalTicks / 960) + 1 }, (_, index) => (
           <line key={`beat${index}`} x1={(index * 960 * VIEW_W) / totalTicks} x2={(index * 960 * VIEW_W) / totalTicks} y1={0} y2={VIEW_H} stroke="var(--grid-beat)" strokeWidth={0.6} />
         ))}
-        {project.melody.notes.map((note) => {
+        {notes.map((note) => {
           const x = (note.startTick / totalTicks) * VIEW_W;
           const width = Math.max(4, (note.durationTicks / totalTicks) * VIEW_W - 1.5);
           const y = PAD_TOP + (HIGH_PITCH - note.pitch) * ROW_H;
@@ -194,7 +266,7 @@ export function MelodyRoll() {
               key={note.id}
               onClick={(event) => {
                 event.stopPropagation();
-                store.deleteMelodyNote(note.id);
+                deleteNote(note.id);
               }}
               style={{ cursor: 'pointer' }}
             >
@@ -213,27 +285,11 @@ export function MelodyRoll() {
             </g>
           );
         })}
-        {store.playing && (
-          <line x1={((store.playheadTick % totalTicks) / totalTicks) * VIEW_W} x2={((store.playheadTick % totalTicks) / totalTicks) * VIEW_W} y1={0} y2={VIEW_H} stroke="var(--accent)" strokeWidth={2} />
+        {playing && (
+          <line x1={((playheadTick % totalTicks) / totalTicks) * VIEW_W} x2={((playheadTick % totalTicks) / totalTicks) * VIEW_W} y1={0} y2={VIEW_H} stroke="var(--accent)" strokeWidth={2} />
         )}
       </svg>
-      <div className="row small">
-        <span className="dim">在卷帘中点击空格添加 1/8 音符（手动锚点），点击已有音符删除；手动音符在重新生成时保留。</span>
-        {(['chordTone', 'colorTone', 'passingOrNeighbor', 'tensionPassing', 'caution', 'clash'] as MelodyRole[]).map((role) => (
-          <span key={role} className="chip">
-            <span style={{ width: 8, height: 8, borderRadius: 2, background: roleColor(role), display: 'inline-block' }} />
-            {ROLE_LABELS[role]} {fit.roleCounts[role] ?? 0}
-          </span>
-        ))}
-      </div>
-      {fit.conflictList.length > 0 && (
-        <ul className="reasons">
-          {fit.conflictList.slice(0, 3).map((conflict) => (
-            <li key={conflict.noteId}>{conflict.reason}</li>
-          ))}
-        </ul>
-      )}
-    </section>
+    </div>
   );
 }
 

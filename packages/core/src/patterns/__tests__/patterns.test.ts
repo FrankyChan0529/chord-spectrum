@@ -85,6 +85,16 @@ describe('patterns 伴奏与低音生成（设计稿 4.6）', () => {
     }
   });
 
+  it('低音轨跟随和弦转位低音：C/E 第一转位低音取 E', () => {
+    const project = projectWithChords();
+    const first = project.blocks[0]!;
+    project.blocks[0] = { ...first, voicing: { ...first.voicing, inversion: 1 } };
+    const notes = generateBassNotes(project.blocks, 'bass_root_long', { seed: 1, timeSignature: project.timeSignature });
+    expect(notes).toHaveLength(2);
+    expect((notes[0]?.pitch ?? -1) % 12).toBe(4);
+    expect((notes[1]?.pitch ?? -1) % 12).toBe(5);
+  });
+
   it('arrangeProject 写入排列；fillAccompaniment 不改写旋律且锁定块保持', () => {
     const project = projectWithChords();
     project.melody.notes = [{ id: 'mel', pitch: 72, startTick: 0, durationTicks: 960, velocity: 90, source: 'manual' }];

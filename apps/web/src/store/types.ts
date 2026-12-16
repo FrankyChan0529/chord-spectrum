@@ -68,6 +68,8 @@ export interface AppState {
   arrangeAll: () => void;
   runFill: (options?: { presetId?: string; withBass?: boolean; variant?: number }) => void;
   toggleBass: () => void;
+  setBassPreset: (presetId: string) => void;
+  toggleAvoidMelody: () => void;
   setFillPattern: (presetId: string) => void;
 
   applyCurvePreset: (presetId: string) => void;

@@ -53,6 +53,18 @@ function bassRootPc(chord: ChordSymbol): number {
   return chord.bassPc !== undefined && chord.bassPc !== null ? chord.bassPc : chord.rootPc;
 }
 
+/** 低音轨跟随和弦实际低音：优先斜线低音 bassPc，其次块转位对应的和弦音，最后根音。 */
+function effectiveBassPc(block: ChordBlock): number {
+  const chord = block.chord;
+  if (chord.bassPc !== undefined && chord.bassPc !== null) return chord.bassPc;
+  if (typeof block.voicing.inversion === 'number' && block.voicing.inversion > 0) {
+    const ordered = [...qualityById(chord.quality).tones].sort((a, b) => a.semitones - b.semitones);
+    const tone = ordered[block.voicing.inversion];
+    if (tone) return pcOf(chord.rootPc + tone.semitones);
+  }
+  return chord.rootPc;
+}
+
 function fifthPc(chord: ChordSymbol): number {
   const quality = qualityById(chord.quality);
   const fifth = quality.tones.find((tone) => tone.degree === 5);
@@ -89,7 +101,7 @@ export function generateBassNotes(
   let previousPitch: number | null = null;
   const gate = clamp(options.gate ?? 0.95, 0.2, 1);
   for (const block of sortedBlocks) {
-    const rootPc = bassRootPc(block.chord);
+    const rootPc = effectiveBassPc(block);
     const rootPitch = nearestPitch(rootPc, previousPitch);
     const fifth = nearestPitch(fifthPc(block.chord), rootPitch + 7);
     const start = block.startTick;

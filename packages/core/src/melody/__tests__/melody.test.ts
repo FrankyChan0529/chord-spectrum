@@ -250,6 +250,21 @@ describe('melody 生成（设计稿 4.7.3）', () => {
     expect(flat.notes.length).toBeGreaterThan(4);
   });
 
+  it('更长旋律：生成范围超过和弦块末端时仍保持单声部、音域与结尾约束', () => {
+    const project = buildProject();
+    const range = { startTick: 0, endTick: 23040 };
+    const track = generateMelody(project, range, { ...defaultGeneratorConfig(), range: [60, 84] });
+    expect(isValidSingleVoice(track.notes)).toBe(true);
+    expect(track.notes.length).toBeGreaterThan(10);
+    const lastEnd = Math.max(...track.notes.map((note) => note.startTick + note.durationTicks));
+    expect(lastEnd).toBeGreaterThan(15360);
+    expect(lastEnd).toBeLessThanOrEqual(23040);
+    for (const note of track.notes) {
+      expect(note.pitch).toBeGreaterThanOrEqual(60);
+      expect(note.pitch).toBeLessThanOrEqual(84);
+    }
+  });
+
   it('无和弦时不允许生成（保持原音符）', () => {
     const project = defaultProject();
     const before = project.melody.notes;

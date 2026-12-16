@@ -9,6 +9,7 @@ import {
   projectScopeTicks,
   melodySoloPreviewProject,
   inversionFromChord,
+  trackEndTick,
 } from '../model';
 import { barTicks } from '@chordspec/core/project';
 import { createChord } from '@chordspec/core/theory';
@@ -67,6 +68,19 @@ describe('web 工作台模型辅助', () => {
     expect(inversionFromChord(createChord('C', 'maj7', { bassPc: 11 }))).toBe(3);
     expect(inversionFromChord(createChord('C', 'maj'))).toBe('auto');
     expect(inversionFromChord(createChord('C', 'maj', { bassPc: 2 }))).toBe('auto'); // C/D 非和弦音斜线低音不映射为转位
+  });
+
+  it('更长旋律：整段范围随超出乐句的旋律音符延伸', () => {
+    const project = createStarterProject();
+    project.phraseBars = 1;
+    const baseEnd = trackEndTick(project);
+    project.melody.notes = [
+      ...project.melody.notes.filter((note) => note.startTick < 3840),
+      { id: 'long', pitch: 76, startTick: 20000, durationTicks: 960, velocity: 90, source: 'manual' },
+    ];
+    expect(trackEndTick(project)).toBeGreaterThan(baseEnd);
+    expect(trackEndTick(project)).toBeGreaterThanOrEqual(20960);
+    expect(projectScopeTicks(project)).toBeGreaterThanOrEqual(20960);
   });
 
   it('旋律独立试听视图：仅旋律静音和弦与低音，旋律+和弦保留和弦', () => {

@@ -35,8 +35,26 @@ function alignedMovement(prev: number[], next: number[]): number {
   for (let i = 0; i < count; i += 1) {
     total += Math.abs((next[next.length - 1 - i] ?? 0) - (prev[prev.length - 1 - i] ?? 0));
   }
+  // 低声部（最低音）平滑加权：低音线条优先保持级进，减少跳进
+  if (prev.length > 0 && next.length > 0) {
+    const bassMove = Math.abs((next[0] ?? 0) - (prev[0] ?? 0));
+    total += bassMove * 0.75;
+  }
   total += Math.abs(prev.length - next.length) * 2;
   return total;
+}
+
+function hasMelodyOverlap(block: ArrangeBlockInput): boolean {
+  if (!block.avoidMelody || !block.melodyNotes || block.melodyNotes.length === 0) return false;
+  if (!block.durationTicks || block.durationTicks <= 0) return true;
+  const start = block.startTick ?? 0;
+  return block.melodyNotes.some((note) => note.startTick < start + (block.durationTicks ?? 0) && note.startTick + note.durationTicks > start);
+}
+
+/** 伴奏避让旋律时的排列中心：整体下移 4 个半音，让和弦低声部退到旋律下方。 */
+function effectiveCenter(block: ArrangeBlockInput, options: ArrangeOptions): number {
+  if (options.center !== undefined) return options.center;
+  return VOICING_COST.center - (hasMelodyOverlap(block) ? 4 : 0);
 }
 
 function doublingPenalty(pitches: number[], chord: ChordSymbol): number {
@@ -164,7 +182,7 @@ export function transitionCost(
 }
 
 export function singleBlockCost(pitches: number[], block: ArrangeBlockInput, options: ArrangeOptions = {}): number {
-  const center = options.center ?? VOICING_COST.center;
+  const center = effectiveCenter(block, options);
   const avoid = VOICING_COST.eta * melodyMaskPenalty(pitches, block.melodyNotes, block.avoidMelody, block.startTick, block.durationTicks);
   return candidatePenaltyBase(pitches, block, center) + avoid;
 }
@@ -187,7 +205,7 @@ export function arrangeBlocks(blocks: readonly ArrangeBlockInput[], options: Arr
     for (let ci = 0; ci < candidates.length; ci += 1) {
       const current = candidates[ci] ?? [];
       const avoid = VOICING_COST.eta * melodyMaskPenalty(current, block.melodyNotes, block.avoidMelody, block.startTick, block.durationTicks);
-      const center = options.center ?? VOICING_COST.center;
+      const center = effectiveCenter(block, options);
       const baseCost = candidatePenaltyBase(current, block, center) + avoid;
       if (blockIndex === 0) {
         costs.push(baseCost);

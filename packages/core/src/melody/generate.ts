@@ -68,9 +68,10 @@ function makeCurveSampler(project: Project, config: MelodyGeneratorConfig, start
 
 function pickDurationGrids(t: number, strong: boolean, rngSeed: number[], eventIndex: number): number {
   const r = rand01(...rngSeed, eventIndex, 99);
-  if (t >= 65) return r < 0.55 ? 1 : r < 0.85 ? 2 : 3;
-  if (t >= 40) return strong ? (r < 0.3 ? 1 : r < 0.75 ? 2 : 4) : r < 0.5 ? 1 : r < 0.85 ? 2 : 3;
-  return strong ? (r < 0.2 ? 2 : r < 0.65 ? 4 : 6) : r < 0.45 ? 2 : r < 0.8 ? 4 : 6;
+  // 以 1/8 网格计（最多 4 格 = 2 拍），低张力偏长音但避免单音跨小节过多导致长旋律过稀
+  if (t >= 65) return r < 0.6 ? 1 : 2;
+  if (t >= 40) return strong ? (r < 0.35 ? 1 : r < 0.8 ? 2 : 3) : r < 0.55 ? 1 : r < 0.9 ? 2 : 4;
+  return strong ? (r < 0.3 ? 2 : r < 0.8 ? 3 : 4) : r < 0.5 ? 2 : r < 0.85 ? 3 : 4;
 }
 
 function velocityFor(startTick: number, strong: boolean, t: number): number {
@@ -259,7 +260,9 @@ function generateInside(state: GeneratorState): NoteEvent[] {
     const density = clamp(config.density * preset.densityMul * (0.65 + 0.7 * (t / 100)), 0.25, 2.5);
     const pOnset = clamp(density / 2 + (strong ? 0.35 : 0), 0.08, 0.97);
     const forceTail = pos + 2 * grid >= limit;
-    const roll = rand01(...rngSeed, eventIndex * 7 + 1);
+    // 随机源须包含当前网格步，否则未触发起音的休止步会重复同一随机值，导致长旋律过于稀疏
+    const stepIndex = Math.floor((pos - range.startTick) / grid);
+    const roll = rand01(...rngSeed, eventIndex * 7 + 1, stepIndex);
     const shouldOnset = strong || forceTail || pos % bar === 0 || roll < pOnset;
     if (!shouldOnset) {
       pos += grid;

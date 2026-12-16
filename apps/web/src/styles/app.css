@@ -1096,3 +1096,22 @@ input[type='range'] {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), 0 2px 4px rgba(0, 0, 0, 0.3);
 }
+
+/* ===== Long melody scrolling & low-voice adaptation controls ===== */
+.timeline-scroll,
+.roll-scroll,
+.curve-scroll {
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.roll-scroll .roll {
+  display: block;
+  width: auto;
+}
+.curve-scroll svg {
+  display: block;
+}

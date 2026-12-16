@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   arrangeBlocks,
+  average,
   bestVoicing,
   voicingCandidates,
 } from '../index';
@@ -61,6 +62,31 @@ describe('voicing 排列与声部进行', () => {
     expect(result.c?.slice().sort((x, y) => x - y)).toEqual([43, 50, 53, 59]);
     const movement = result.a && result.b ? result.a.reduce((sum, pitch, index) => sum + Math.abs(pitch - (result.b?.[index] ?? pitch)), 0) : 0;
     expect(movement).toBeLessThan(24);
+  });
+
+  it('低声部适配：有旋律时排列重心下移，避免叠在旋律之上', () => {
+    const chord = createChord('C', 'maj');
+    const base = arrangeBlocks([{ id: 'a', chord, style: 'smooth', inversion: 'auto', range: [48, 84], startTick: 0, durationTicks: 3840 }], {})['a'] ?? [];
+    const adapted = arrangeBlocks(
+      [
+        {
+          id: 'a',
+          chord,
+          style: 'smooth',
+          inversion: 'auto',
+          range: [48, 84],
+          startTick: 0,
+          durationTicks: 3840,
+          avoidMelody: true,
+          melodyNotes: [{ id: 'm', pitch: 72, startTick: 0, durationTicks: 3840, velocity: 90, source: 'manual' }],
+        },
+      ],
+      {},
+    )['a'] ?? [];
+    expect(base.length).toBeGreaterThanOrEqual(3);
+    expect(adapted.length).toBeGreaterThanOrEqual(3);
+    expect(average(adapted)).toBeLessThanOrEqual(average(base));
+    expect(Math.max(...adapted)).toBeLessThanOrEqual(72);
   });
 
   it('旋律避让：高音旋律时不叠在旋律之上', () => {
