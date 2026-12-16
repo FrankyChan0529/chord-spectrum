@@ -2,6 +2,13 @@
 
 格式参考 Keep a Changelog。
 
+## [1.1.4] - 2026-12-17
+
+### Added
+
+- **GitHub Pages 自动部署**：新增 `.github/workflows/deploy-pages.yml`，推送 `main` 或手动触发时自动执行类型检查、Web 单元测试、以 `/<仓库名>/` 为 base 构建并发布到 GitHub Pages；本地构建默认仍为根路径。
+- Vite 配置支持 `VITE_BASE_PATH` 环境变量；`manifest`/图标改为相对路径以兼容子路径部署；新增 `.nojekyll`。
+
 ## [1.1.3] - 2026-12-17
 
 ### Added

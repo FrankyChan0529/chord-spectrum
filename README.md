@@ -53,6 +53,10 @@ docs                      使用说明 / API / 部署 / 架构 ADR / 模块 READ
 - [开发环境 runbook](./docs/runbooks/dev-setup.md)、[构建发布 runbook](./docs/runbooks/build-release.md)
 - [变更日志](./docs/CHANGELOG.md)、[经验沉淀](./docs/lessons-learned.md)、[平台矩阵](./docs/platform-matrix.md)
 
+## 部署到 GitHub Pages
+
+仓库内置 [.github/workflows/deploy-pages.yml](./.github/workflows/deploy-pages.yml)：推送到 `main` 后自动运行测试并以 `/<仓库名>/` 为 base 构建、发布到 GitHub Pages。首次使用请在仓库 **Settings → Pages → Source** 选择 **GitHub Actions**；详细步骤见 [DEPLOYMENT.md](./docs/DEPLOYMENT.md#5-github-pages-自动部署推荐)。
+
 ## 已知边界（M3 待办）
 
 桌面客户端（Tauri 2 三平台安装包、原生菜单/对话框/系统分享、SF2/SFZ 导入）、采样包下载管理、MusicXML 打谱软件导入验证与三平台音频/Canvas 验收尚未包含在本版本；当前交付为可直接静态部署运行的 Web 应用。

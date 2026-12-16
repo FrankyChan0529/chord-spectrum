@@ -5,7 +5,12 @@ import { resolve } from 'node:path';
 const pkg = (name: string, sub = ''): string =>
   resolve(__dirname, '../../packages', name, 'src', sub === '' ? 'index.ts' : `${sub}/index.ts`);
 
+// GitHub Pages 项目站点部署在 /<仓库名>/ 子路径；本地构建默认使用根路径。
+// 通过环境变量传 base，避免 Windows Git Bash 对命令行 `/xxx/` 参数做路径转换。
+const pagesBase = process.env.VITE_BASE_PATH || '/';
+
 export default defineConfig({
+  base: pagesBase,
   plugins: [react()],
   resolve: {
     alias: [

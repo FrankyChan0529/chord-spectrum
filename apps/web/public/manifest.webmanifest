@@ -2,14 +2,15 @@
   "name": "和弦色谱 ChordSpectrum",
   "short_name": "和弦色谱",
   "description": "可视化、可试听、可解释的和弦与旋律编曲工作台",
-  "start_url": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#0b0e14",
   "theme_color": "#0b0e14",
   "lang": "zh-CN",
   "icons": [
     {
-      "src": "/icon.svg",
+      "src": "./icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"

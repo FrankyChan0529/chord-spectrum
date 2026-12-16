@@ -40,9 +40,32 @@ pnpm --filter @chordspec/web preview    # http://localhost:4173
 pnpm --filter @chordspec/web dev        # http://localhost:5173
 ```
 
-## 5. 静态托管
+## 5. GitHub Pages 自动部署（推荐）
 
-将 `apps/web/dist/` 全部文件上传至任意静态托管（Nginx、对象存储 + CDN、GitHub Pages、Vercel、Netlify 等）。
+仓库已内置工作流 `.github/workflows/deploy-pages.yml`：每次推送 `main` 分支或手动触发时，自动安装依赖、类型检查、运行测试，并以 `/<仓库名>/` 作为 base path 构建，发布到 GitHub Pages。
+
+首次启用步骤：
+
+1. 在 GitHub 新建空仓库（如 `chord-spectrum`，不要勾选 README/.gitignore/License），推送本仓库 `main` 与标签：
+   ```bash
+   git remote add origin https://github.com/<用户名>/chord-spectrum.git   # 已配置可跳过
+   git push -u origin main --tags
+   ```
+2. 打开仓库 **Settings → Pages → Build and deployment**，将 **Source** 设为 **GitHub Actions**（Environments 中会自动出现 `github-pages`）。
+3. 等待 **Actions → Deploy to GitHub Pages** 运行完成，访问：
+   ```
+   https://<用户名>.github.io/chord-spectrum/
+   ```
+   工作流通过 `${{ github.event.repository.name }}` 自动计算子路径（注入 `VITE_BASE_PATH` 环境变量给 Vite `base`），因此仓库改名后重新运行即可，无需修改代码。若后续绑定自定义域名，在 Pages 设置 Custom domain，并移除工作流中的 `VITE_BASE_PATH` 即可。
+
+说明：
+- 工作流只在 CI 构建时使用子路径 base；本地 `pnpm build` / `pnpm dev` 仍使用根路径 `/`，`http://localhost:4173` 预览不受影响。如需本地模拟 Pages 子路径，可执行 `MSYS_NO_PATHCONV=1 VITE_BASE_PATH=/chord-spectrum/ pnpm --filter @chordspec/web build`（Windows Git Bash 需加 `MSYS_NO_PATHCONV=1`，macOS/Linux 可省略），再用 `pnpm --filter @chordspec/web preview` 访问 `http://localhost:4173/chord-spectrum/`。
+- `manifest.webmanifest`、`icon.svg` 均使用相对路径，`.nojekyll` 防止 GitHub Pages 的 Jekyll 处理静态产物；应用为单页应用且无前端路由，无需 404 回退。
+- 项目数据保存在浏览器本地，Pages 仅托管静态文件，不涉及后端与数据上传。
+
+## 6. 其他静态托管
+
+将 `apps/web/dist/` 全部文件上传至任意静态托管（Nginx、对象存储 + CDN、Vercel、Netlify 等）。
 
 Nginx 示例：
 
