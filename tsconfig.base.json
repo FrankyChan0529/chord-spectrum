@@ -15,6 +15,13 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
-    "noEmit": true
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@chordspec/core": ["packages/core/src/index.ts"],
+      "@chordspec/core/*": ["packages/core/src/*/index.ts"],
+      "@chordspec/export": ["packages/export/src/index.ts"],
+      "@chordspec/audio": ["packages/audio/src/index.ts"]
+    }
   }
 }
