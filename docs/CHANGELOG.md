@@ -2,6 +2,12 @@
 
 格式参考 Keep a Changelog。
 
+## [1.1.6] - 2026-12-17
+
+### Fixed
+
+- 修复 GitHub Pages 工作流 `pnpm/action-setup` 同时指定 `version: 10` 与 `packageManager: pnpm@10.34.10` 导致的 “Multiple versions of pnpm specified” 失败：移除 `version` 输入，由 `packageManager` 统一决定版本。
+
 ## [1.1.5] - 2026-12-17
 
 ### Changed
