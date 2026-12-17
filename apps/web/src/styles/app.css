@@ -457,7 +457,7 @@ input[type='range'] {
 /* 旋律卷帘 */
 .roll {
   width: 100%;
-  height: 190px;
+  height: 330px;
   background: var(--bg-input);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -1124,6 +1124,12 @@ a.icon-btn {
   display: block;
   width: auto;
   touch-action: none;
+}
+.roll-note .note-hit-area {
+  cursor: pointer;
+}
+.roll-note:hover > rect:not(.note-hit-area):not(.note-resize-handle) {
+  filter: brightness(1.18);
 }
 .roll-note .note-resize-handle {
   cursor: ew-resize;

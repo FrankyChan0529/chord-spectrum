@@ -52,7 +52,8 @@ export function MelodyRoll() {
   // 旋律可能长于乐句/和弦范围：以整段有内容的最远结束点为准，并支持横向滚动
   const totalTicks = Math.max(trackEndTick(project), 3840);
   const totalBars = Math.max(1, Math.ceil(totalTicks / bar));
-  const rollWidth = Math.max(560, totalBars * 112);
+  // 每小节宽度适当放大，保证 1/8（0.5 拍）音符也有足够点击宽度
+  const rollWidth = Math.max(768, totalBars * 192);
   const fit = useMemo(
     () => evaluateMelodyFit(project, { startTick: 0, endTick: totalTicks }),
     [project, totalTicks],
@@ -339,10 +340,17 @@ interface RollNoteProps {
 function RollNote({ note, role, totalTicks, preferFlats, draftDuration, onDelete, onResizeStart }: RollNoteProps) {
   const duration = draftDuration ?? note.durationTicks;
   const x = (note.startTick / totalTicks) * VIEW_W;
-  const width = Math.max(4, (duration / totalTicks) * VIEW_W - 1.5);
+  const width = Math.max(5, (duration / totalTicks) * VIEW_W - 1);
   const y = PAD_TOP + (HIGH_PITCH - note.pitch) * ROW_H;
-  const handleWidth = Math.min(16, Math.max(7, width * 0.35));
+  const noteHeight = Math.max(4, ROW_H - 0.5);
+  // 缩小缩放手柄占比，给 0.5 拍短音符保留足够的删除/选中点击区域
+  const handleWidth = Math.min(12, Math.max(5, width * 0.28));
   const pitchName = pitchToNoteName(note.pitch, preferFlats);
+  // 透明点击热区：向四周扩展，解决 0.5 拍音符过小难以点击/拖动的问题
+  const hitPadX = 0.8;
+  const hitPadY = 0.7;
+  const hitX = Math.max(0, x - hitPadX);
+  const hitY = Math.max(PAD_TOP, y - hitPadY);
   return (
     <g
       className="roll-note"
@@ -355,10 +363,19 @@ function RollNote({ note, role, totalTicks, preferFlats, draftDuration, onDelete
       style={{ cursor: 'pointer' }}
     >
       <rect
+        className="note-hit-area"
+        data-testid="note-hit-area"
+        x={hitX}
+        y={hitY}
+        width={width + (x - hitX) + hitPadX}
+        height={noteHeight + (y - hitY) + hitPadY}
+        fill="transparent"
+      />
+      <rect
         x={x}
         y={y}
         width={width}
-        height={Math.max(4, ROW_H - 1)}
+        height={noteHeight}
         rx={2}
         fill={note.source === 'manual' ? 'var(--melody-strong)' : 'var(--melody)'}
         fillOpacity={0.82}
@@ -371,7 +388,7 @@ function RollNote({ note, role, totalTicks, preferFlats, draftDuration, onDelete
         x={x + Math.max(0, width - handleWidth)}
         y={y}
         width={handleWidth}
-        height={Math.max(4, ROW_H - 1)}
+        height={noteHeight}
         fill="transparent"
         onPointerDown={(event) => onResizeStart(event, note)}
         onClick={(event) => event.stopPropagation()}
@@ -529,8 +546,8 @@ function MelodyRollGrid({ notes, roleById, totalTicks, bar, rollWidth, preferFla
               <rect
                 x={x}
                 y={y}
-                width={Math.max(4, (MELODY_GRID / totalTicks) * VIEW_W - 1.5)}
-                height={Math.max(4, ROW_H - 1)}
+                width={Math.max(5, (MELODY_GRID / totalTicks) * VIEW_W - 1)}
+                height={Math.max(4, ROW_H - 0.5)}
                 rx={2}
                 fill="var(--melody-strong)"
                 fillOpacity={0.55}
