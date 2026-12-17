@@ -42,6 +42,17 @@ async function importProjectFile(file: File | undefined, store: ProjectStore): P
   }
 }
 
+/** 顶栏说明书入口：按部署 base 路径打开最新 PDF 使用说明书。 */
+function ManualLink() {
+  const href = `${import.meta.env.BASE_URL}ChordSpectrum-User-Manual.pdf`;
+  return (
+    <a className="icon-btn" href={href} target="_blank" rel="noreferrer" title="打开 PDF 使用说明书" data-testid="manual-link">
+      <Icon name="book" size={14} />
+      <span>说明书</span>
+    </a>
+  );
+}
+
 export function TopBar() {
   const store = useProjectStore();
   const ui = useUiStore();
@@ -198,7 +209,7 @@ export function TopBar() {
         </button>
       </div>
 
-      <div className="host-group">
+      <div className="host-group file-group">
         <button className="icon-btn" onClick={store.loadStarterProject} title="载入示例项目">
           <Icon name="spark" size={14} />
           <span>示例</span>
@@ -221,8 +232,9 @@ export function TopBar() {
             event.target.value = '';
           }}
         />
+        <ManualLink />
         <details className="menu">
-          <summary className="icon-btn">
+          <summary className="icon-btn" title="导出项目与音频（JSON / MIDI / WAV / MusicXML）">
             <Icon name="export" size={14} />
             <span>导出</span>
             <Icon name="chevronDown" size={12} />

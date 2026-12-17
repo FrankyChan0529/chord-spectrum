@@ -17,6 +17,7 @@ export type IconName =
   | 'import'
   | 'export'
   | 'plus'
+  | 'book'
   | 'headphones';
 
 const PATHS: Record<IconName, string> = {
@@ -37,6 +38,7 @@ const PATHS: Record<IconName, string> = {
   import: 'M12 4v12M8 12l4 4 4-4M5 20h14',
   export: 'M12 16V4M8 8l4-4 4 4M5 20h14',
   plus: 'M12 5v14M5 12h14',
+  book: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5zM8 7h7M8 11h7',
   headphones: 'M4 14a8 8 0 0 1 16 0M4 14v4a2 2 0 0 0 2 2h2v-6H4M20 14v4a2 2 0 0 1-2 2h-2v-6h4',
 };
 

@@ -637,6 +637,10 @@ input[type='range'] {
   border-color: var(--border);
   color: var(--text-1);
 }
+a.icon-btn {
+  text-decoration: none;
+  color: var(--text-2);
+}
 .icon-btn.primary {
   background: var(--accent);
   border-color: var(--accent);
@@ -1025,6 +1029,11 @@ input[type='range'] {
   }
   .host-bar .project-name {
     width: 96px;
+  }
+  /* 窄屏顶栏只保留图标（悬停仍显示功能提示），避免文件操作组溢出视口 */
+  .host-bar .icon-group .icon-btn > span,
+  .host-bar .file-group .icon-btn > span {
+    display: none;
   }
 }
 @media (max-width: 1220px) {
