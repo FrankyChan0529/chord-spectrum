@@ -47,6 +47,7 @@ export interface AppState {
   newBlankProject: () => void;
   loadStarterProject: () => void;
   importProjectText: (text: string) => string | null;
+  importProjectObject: (project: Project, message?: string) => void;
   setName: (name: string) => void;
   setKey: (tonicName: string, mode: KeySig['mode']) => void;
   setTempo: (tempo: number) => void;

@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import { downloadBytes, downloadText, readFileAsText } from '../utils/files';
-import { writeMidi, buildMusicXml, encodeWav, serializeProject, sanitizeFileName } from '@chordspec/export';
+import { writeMidi, buildMusicXml, encodeWav, serializeProject, sanitizeFileName, importMidiProject } from '@chordspec/export';
 import { renderOffline } from '@chordspec/audio';
 import { Icon } from './Icon';
 import type { KeySig, Tier, TimeSignature } from '@chordspec/core/project';
@@ -23,22 +23,31 @@ const SIGNATURES: { label: string; value: TimeSignature }[] = [
   { label: '6/8', value: { numerator: 6, denominator: 8 } },
 ];
 
+type ProjectStore = ReturnType<typeof useProjectStore.getState>;
+
+async function importProjectFile(file: File | undefined, store: ProjectStore): Promise<void> {
+  if (!file) return;
+  try {
+    if (/\.(mid|midi)$/i.test(file.name) || file.type === 'audio/midi' || file.type === 'audio/x-midi') {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const project = importMidiProject(bytes, { name: file.name.replace(/\.(mid|midi)$/i, '') || '导入的 MIDI 工程' });
+      store.importProjectObject(project, `已导入 MIDI：${project.blocks.length} 个和弦槽位 · ${project.melody.notes.length} 个旋律音符`);
+      return;
+    }
+    const text = await readFileAsText(file);
+    const error = store.importProjectText(text);
+    if (error) store.showToast(`导入失败：${error}`, 'error');
+  } catch (error) {
+    store.showToast((error as Error).message, 'error');
+  }
+}
+
 export function TopBar() {
   const store = useProjectStore();
   const ui = useUiStore();
   const project = store.project;
   const fileRef = useRef<HTMLInputElement>(null);
-
-  const handleImport = async (file: File | undefined) => {
-    if (!file) return;
-    try {
-      const text = await readFileAsText(file);
-      const error = store.importProjectText(text);
-      if (error) store.showToast(`导入失败：${error}`, 'error');
-    } catch (error) {
-      store.showToast((error as Error).message, 'error');
-    }
-  };
+  const handleImport = (file: File | undefined) => importProjectFile(file, store);
 
   const exportJson = () => {
     downloadText(serializeProject(project), `${sanitizeFileName(project.meta.name)}.csp.json`, 'application/json');
@@ -198,14 +207,14 @@ export function TopBar() {
           <Icon name="plus" size={14} />
           <span>新建</span>
         </button>
-        <button className="icon-btn" onClick={() => fileRef.current?.click()} title="导入项目 JSON">
+        <button className="icon-btn" onClick={() => fileRef.current?.click()} title="导入项目（JSON / MIDI）">
           <Icon name="import" size={14} />
           <span>导入</span>
         </button>
         <input
           ref={fileRef}
           type="file"
-          accept=".json,.csp.json,application/json"
+          accept=".json,.csp.json,.mid,.midi,application/json,audio/midi"
           style={{ display: 'none' }}
           onChange={(event) => {
             void handleImport(event.target.files?.[0]);

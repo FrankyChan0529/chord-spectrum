@@ -8,6 +8,7 @@ export default defineConfig({
     alias: [
       { find: '@chordspec/core/project', replacement: core('project') },
       { find: '@chordspec/core/theory', replacement: core('theory') },
+      { find: '@chordspec/core/recognition', replacement: core('recognition') },
       { find: '@chordspec/core/melody', replacement: core('melody') },
       { find: '@chordspec/core/patterns', replacement: core('patterns') },
       { find: '@chordspec/core/emotion', replacement: core('emotion') },

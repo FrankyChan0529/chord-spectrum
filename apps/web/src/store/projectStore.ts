@@ -164,6 +164,13 @@ export const useProjectStore = create<AppState>((set, get) => ({
     }
   },
 
+  importProjectObject: (project, message) => {
+    engine.stop();
+    persistProject(project);
+    set({ project, ...resetTransient() });
+    get().showToast(message ?? '项目已导入', 'success');
+  },
+
   setName: (name) => get().commit((project) => ({ ...project, meta: { ...project.meta, name } })),
 
   setKey: (tonicName, mode) => {
