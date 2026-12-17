@@ -1117,9 +1117,37 @@ a.icon-btn {
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
 }
+.roll-scroll {
+  position: relative;
+}
 .roll-scroll .roll {
   display: block;
   width: auto;
+  touch-action: none;
+}
+.roll-note .note-resize-handle {
+  cursor: ew-resize;
+}
+.roll-note:hover .note-resize-handle {
+  fill: rgba(255, 255, 255, 0.28);
+}
+.roll-note:hover .note-resize-handle:hover {
+  fill: rgba(255, 255, 255, 0.5);
+}
+.roll-hover-badge {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: #0c1320;
+  color: #e9eef7;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
 }
 .curve-scroll svg {
   display: block;

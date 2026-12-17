@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import { barTicks } from '@chordspec/core/project';
 import {
@@ -10,7 +10,8 @@ import {
 import { COLOR_TRAJECTORY_PRESETS } from '@chordspec/core/emotion';
 import { defaultGeneratorConfig } from '@chordspec/core/project';
 import type { MelodyPresetId, NoteEvent } from '@chordspec/core/project';
-import { trackEndTick } from '../store/model';
+import { pitchToNoteName, prefersFlats } from '@chordspec/core/theory';
+import { MELODY_GRID, melodyCellOccupied, trackEndTick } from '../store/model';
 import { Icon } from './Icon';
 
 const RANGE_OPTIONS: { label: string; value: [number, number] }[] = [
@@ -60,17 +61,7 @@ export function MelodyRoll() {
   const config = project.melody.generator ?? defaultGeneratorConfig();
   const rangeKey = `${config.range[0]}-${config.range[1]}`;
   const rangeValue = RANGE_OPTIONS.some((option) => `${option.value[0]}-${option.value[1]}` === rangeKey) ? rangeKey : '60-84';
-
-  const handleSvgClick = (event: React.MouseEvent<SVGSVGElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / rect.width) * VIEW_W;
-    const y = ((event.clientY - rect.top) / rect.height) * VIEW_H;
-    const pitch = Math.max(LOW_PITCH, Math.min(HIGH_PITCH, HIGH_PITCH - Math.floor((y - PAD_TOP) / ROW_H)));
-    const tick = Math.max(0, Math.round(((x / VIEW_W) * totalTicks) / 480) * 480);
-    if (tick >= totalTicks) return;
-    store.toggleMelodyCell(pitch, tick);
-    store.previewSingle(pitch);
-  };
+  const preferFlats = prefersFlats(project.key);
 
   return (
     <section className="panel">
@@ -223,10 +214,10 @@ export function MelodyRoll() {
         </button>
       </div>
       <MelodySoloBanner />
-      <MelodyRollGrid notes={project.melody.notes} roleById={roleById} totalTicks={totalTicks} bar={bar} rollWidth={rollWidth} onClick={handleSvgClick} />
+      <MelodyRollGrid notes={project.melody.notes} roleById={roleById} totalTicks={totalTicks} bar={bar} rollWidth={rollWidth} preferFlats={preferFlats} />
       <div className="row small">
-        <span className="dim" data-tip="点击空格添加 1/8 音符，点击已有音符删除；红色描边为冲突音、橙色需注意、金色为色彩音；可横向滚动">
-          在卷帘中点击空格添加 1/8 音符（手动锚点），点击已有音符删除；共 {totalBars} 小节，超出乐句长度时可横向滚动查看更长旋律。
+        <span className="dim" data-tip="点击空格添加 1/8 音符；按住指针拖动连续写旋律；点击已有音符删除；拖动音符右边缘调整时值；悬停显示音高；红色描边为冲突音、橙色需注意、金色为色彩音">
+          点击空格添加 1/8 音符，按住拖动连续写旋律；点击已有音符删除，拖动音符右边缘调整单音符时值；指针悬停显示音高与网格位置。共 {totalBars} 小节，超出乐句长度时可横向滚动。
         </span>
         {(['chordTone', 'colorTone', 'passingOrNeighbor', 'tensionPassing', 'caution', 'clash', 'unharmonized'] as MelodyRole[]).map((role) => (
           <span key={role} className="chip">
@@ -252,71 +243,300 @@ interface MelodyRollGridProps {
   totalTicks: number;
   bar: number;
   rollWidth: number;
-  onClick: (event: React.MouseEvent<SVGSVGElement>) => void;
+  preferFlats: boolean;
 }
 
-function MelodyRollGrid({ notes, roleById, totalTicks, bar, rollWidth, onClick }: MelodyRollGridProps) {
+interface RollCell {
+  pitch: number;
+  tick: number;
+}
+
+interface RollHover extends RollCell {
+  left: number;
+  top: number;
+  detail?: string;
+}
+
+interface StrokeState {
+  pointerId: number;
+  cells: RollCell[];
+  ticks: Set<number>;
+}
+
+interface ResizeState {
+  pointerId: number;
+  noteId: string;
+  pitch: number;
+  startTick: number;
+  maxDuration: number;
+  durationTicks: number;
+}
+
+function cellFromPointer(event: React.PointerEvent<SVGSVGElement>, totalTicks: number): RollCell {
+  const rect = event.currentTarget.getBoundingClientRect();
+  const x = ((event.clientX - rect.left) / rect.width) * VIEW_W;
+  const y = ((event.clientY - rect.top) / rect.height) * VIEW_H;
+  const pitch = Math.max(LOW_PITCH, Math.min(HIGH_PITCH, HIGH_PITCH - Math.floor((y - PAD_TOP) / ROW_H)));
+  const rawTick = (x / VIEW_W) * totalTicks;
+  const tick = Math.max(0, Math.round(rawTick / MELODY_GRID) * MELODY_GRID);
+  return { pitch, tick };
+}
+
+function hoverOffset(svg: SVGSVGElement, clientX: number, clientY: number): { left: number; top: number } {
+  const container = svg.parentElement;
+  if (!container) return { left: 0, top: 0 };
+  const rect = container.getBoundingClientRect();
+  return {
+    left: clientX - rect.left + container.scrollLeft + 12,
+    top: clientY - rect.top + container.scrollTop + 10,
+  };
+}
+
+function beatsLabel(durationTicks: number): string {
+  const beats = durationTicks / 960;
+  return Number.isInteger(beats) ? String(beats) : beats.toFixed(1);
+}
+
+function RollBackground({ totalTicks, bar }: { totalTicks: number; bar: number }) {
+  return (
+    <>
+      {Array.from({ length: ROW_COUNT }, (_, index) => {
+        const pitch = HIGH_PITCH - index;
+        const y = PAD_TOP + index * ROW_H;
+        const black = [1, 3, 6, 8, 10].includes(pitch % 12);
+        return (
+          <rect
+            key={pitch}
+            x={0}
+            y={y}
+            width={VIEW_W}
+            height={ROW_H}
+            fill={black ? 'var(--row-black)' : 'var(--row-white)'}
+            opacity={pitch % 12 === 0 ? 1 : 0.7}
+          />
+        );
+      })}
+      {Array.from({ length: Math.ceil(totalTicks / bar) + 1 }, (_, index) => (
+        <line key={`b${index}`} x1={(index * bar * VIEW_W) / totalTicks} x2={(index * bar * VIEW_W) / totalTicks} y1={0} y2={VIEW_H} stroke="var(--grid-bar)" strokeWidth={1} />
+      ))}
+      {Array.from({ length: Math.ceil(totalTicks / 960) + 1 }, (_, index) => (
+        <line key={`beat${index}`} x1={(index * 960 * VIEW_W) / totalTicks} x2={(index * 960 * VIEW_W) / totalTicks} y1={0} y2={VIEW_H} stroke="var(--grid-beat)" strokeWidth={0.6} />
+      ))}
+    </>
+  );
+}
+
+interface RollNoteProps {
+  note: NoteEvent;
+  role: MelodyRole | undefined;
+  totalTicks: number;
+  preferFlats: boolean;
+  draftDuration?: number;
+  onDelete: (id: string) => void;
+  onResizeStart: (event: React.PointerEvent<SVGRectElement>, note: NoteEvent) => void;
+}
+
+function RollNote({ note, role, totalTicks, preferFlats, draftDuration, onDelete, onResizeStart }: RollNoteProps) {
+  const duration = draftDuration ?? note.durationTicks;
+  const x = (note.startTick / totalTicks) * VIEW_W;
+  const width = Math.max(4, (duration / totalTicks) * VIEW_W - 1.5);
+  const y = PAD_TOP + (HIGH_PITCH - note.pitch) * ROW_H;
+  const handleWidth = Math.min(16, Math.max(7, width * 0.35));
+  const pitchName = pitchToNoteName(note.pitch, preferFlats);
+  return (
+    <g
+      className="roll-note"
+      data-note-id={note.id}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation();
+        onDelete(note.id);
+      }}
+      style={{ cursor: 'pointer' }}
+    >
+      <rect
+        x={x}
+        y={y}
+        width={width}
+        height={Math.max(4, ROW_H - 1)}
+        rx={2}
+        fill={note.source === 'manual' ? 'var(--melody-strong)' : 'var(--melody)'}
+        fillOpacity={0.82}
+        stroke={roleColor(role)}
+        strokeWidth={role === 'clash' || role === 'caution' ? 2 : 1}
+      />
+      <rect
+        className="note-resize-handle"
+        data-testid="note-resize-handle"
+        x={x + Math.max(0, width - handleWidth)}
+        y={y}
+        width={handleWidth}
+        height={Math.max(4, ROW_H - 1)}
+        fill="transparent"
+        onPointerDown={(event) => onResizeStart(event, note)}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <title>{`拖动调整时值（当前 ${beatsLabel(note.durationTicks)} 拍）`}</title>
+      </rect>
+      <title>{`${pitchName} · ${ROLE_LABELS[role ?? 'unharmonized'] ?? ''} · ${note.source === 'manual' ? '手动' : '生成'}（点击删除，拖动右边缘调整时值）`}</title>
+    </g>
+  );
+}
+
+function MelodyRollGrid({ notes, roleById, totalTicks, bar, rollWidth, preferFlats }: MelodyRollGridProps) {
   const deleteNote = useProjectStore((state) => state.deleteMelodyNote);
+  const paintCells = useProjectStore((state) => state.paintMelodyCells);
+  const resizeNote = useProjectStore((state) => state.resizeMelodyNote);
+  const previewSingle = useProjectStore((state) => state.previewSingle);
   const playing = useProjectStore((state) => state.playing);
   const playheadTick = useProjectStore((state) => state.playheadTick);
+  const [pending, setPending] = useState<RollCell[]>([]);
+  const [resizeDraft, setResizeDraft] = useState<{ id: string; durationTicks: number } | null>(null);
+  const [hover, setHover] = useState<RollHover | null>(null);
+  const strokeRef = useRef<StrokeState | null>(null);
+  const resizeRef = useRef<ResizeState | null>(null);
+
+  const showHover = (svg: SVGSVGElement, clientX: number, clientY: number, cell: RollCell, detail?: string) => {
+    const pos = hoverOffset(svg, clientX, clientY);
+    setHover({ pitch: cell.pitch, tick: cell.tick, ...pos, detail });
+  };
+
+  const startResize = (event: React.PointerEvent<SVGRectElement>, note: NoteEvent) => {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    event.preventDefault();
+    const svg = event.currentTarget.ownerSVGElement;
+    if (!svg) return;
+    svg.setPointerCapture(event.pointerId);
+    const next = [...notes].sort((a, b) => a.startTick - b.startTick).find((item) => item.startTick > note.startTick);
+    const current = resizeDraft?.id === note.id ? resizeDraft.durationTicks : note.durationTicks;
+    const maxDuration = next ? Math.max(MELODY_GRID, next.startTick - note.startTick) : Math.max(MELODY_GRID, totalTicks - note.startTick);
+    resizeRef.current = { pointerId: event.pointerId, noteId: note.id, pitch: note.pitch, startTick: note.startTick, maxDuration, durationTicks: current };
+    setResizeDraft({ id: note.id, durationTicks: current });
+    showHover(svg, event.clientX, event.clientY, { pitch: note.pitch, tick: note.startTick }, `${beatsLabel(current)} 拍`);
+  };
+
+  const handlePointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (event.button !== 0) return;
+    const cell = cellFromPointer(event, totalTicks);
+    if (cell.tick >= totalTicks || melodyCellOccupied(notes, cell.tick)) {
+      showHover(event.currentTarget, event.clientX, event.clientY, cell);
+      return;
+    }
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    strokeRef.current = { pointerId: event.pointerId, cells: [cell], ticks: new Set([cell.tick]) };
+    setPending([cell]);
+    previewSingle(cell.pitch);
+    showHover(event.currentTarget, event.clientX, event.clientY, cell, '0.5 拍');
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
+    const cell = cellFromPointer(event, totalTicks);
+    const resize = resizeRef.current;
+    if (resize) {
+      const raw = Math.max(MELODY_GRID, cell.tick - resize.startTick);
+      const duration = Math.min(resize.maxDuration, Math.round(raw / MELODY_GRID) * MELODY_GRID);
+      resize.durationTicks = duration;
+      setResizeDraft({ id: resize.noteId, durationTicks: duration });
+      showHover(event.currentTarget, event.clientX, event.clientY, { pitch: resize.pitch, tick: cell.tick }, `${beatsLabel(duration)} 拍`);
+      return;
+    }
+    const stroke = strokeRef.current;
+    if (stroke && stroke.pointerId === event.pointerId) {
+      if (cell.tick < totalTicks && !stroke.ticks.has(cell.tick) && !melodyCellOccupied(notes, cell.tick)) {
+        stroke.ticks.add(cell.tick);
+        stroke.cells.push(cell);
+        setPending([...stroke.cells]);
+        previewSingle(cell.pitch);
+      }
+      showHover(event.currentTarget, event.clientX, event.clientY, cell, '0.5 拍');
+      return;
+    }
+    const noteNode = (event.target as Element).closest?.('[data-note-id]');
+    const hoveredNote = noteNode ? notes.find((item) => item.id === noteNode.getAttribute('data-note-id')) : undefined;
+    showHover(event.currentTarget, event.clientX, event.clientY, cell, hoveredNote ? `${beatsLabel(hoveredNote.durationTicks)} 拍` : undefined);
+  };
+
+  const finishInteraction = (event: React.PointerEvent<SVGSVGElement>, commit: boolean) => {
+    const stroke = strokeRef.current;
+    if (stroke && stroke.pointerId === event.pointerId) {
+      strokeRef.current = null;
+      if (commit && stroke.cells.length > 0) paintCells(stroke.cells);
+      setPending([]);
+    }
+    const resize = resizeRef.current;
+    if (resize && resize.pointerId === event.pointerId) {
+      resizeRef.current = null;
+      if (commit) resizeNote(resize.noteId, resize.durationTicks);
+      setResizeDraft(null);
+    }
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  };
+
+  const handlePointerLeave = () => {
+    if (!strokeRef.current && !resizeRef.current) setHover(null);
+  };
+
+  const hoverCell = hover && hover.tick < totalTicks ? hover : null;
+
   return (
     <div className="roll-scroll">
       <svg
         className="roll"
         viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-        onClick={onClick}
         data-testid="melody-roll"
         preserveAspectRatio="none"
         style={{ width: `${rollWidth}px`, minWidth: '100%' }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={(event) => finishInteraction(event, true)}
+        onPointerCancel={(event) => finishInteraction(event, false)}
+        onPointerLeave={handlePointerLeave}
       >
-        {Array.from({ length: ROW_COUNT }, (_, index) => {
-          const pitch = HIGH_PITCH - index;
-          const y = PAD_TOP + index * ROW_H;
-          const black = [1, 3, 6, 8, 10].includes(pitch % 12);
-          return (
-            <rect
-              key={pitch}
-              x={0}
-              y={y}
-              width={VIEW_W}
-              height={ROW_H}
-              fill={black ? 'var(--row-black)' : 'var(--row-white)'}
-              opacity={pitch % 12 === 0 ? 1 : 0.7}
-            />
-          );
-        })}
-        {Array.from({ length: Math.ceil(totalTicks / bar) + 1 }, (_, index) => (
-          <line key={`b${index}`} x1={(index * bar * VIEW_W) / totalTicks} x2={(index * bar * VIEW_W) / totalTicks} y1={0} y2={VIEW_H} stroke="var(--grid-bar)" strokeWidth={1} />
+        <RollBackground totalTicks={totalTicks} bar={bar} />
+        {hoverCell && (
+          <rect
+            x={(hoverCell.tick / totalTicks) * VIEW_W}
+            y={PAD_TOP + (HIGH_PITCH - hoverCell.pitch) * ROW_H}
+            width={Math.max(3, (MELODY_GRID / totalTicks) * VIEW_W)}
+            height={ROW_H}
+            fill="var(--accent)"
+            fillOpacity={0.16}
+            stroke="var(--accent)"
+            strokeOpacity={0.7}
+            strokeWidth={1}
+            pointerEvents="none"
+          />
+        )}
+        {notes.map((note) => (
+          <RollNote
+            key={note.id}
+            note={note}
+            role={roleById.get(note.id)}
+            totalTicks={totalTicks}
+            preferFlats={preferFlats}
+            draftDuration={resizeDraft?.id === note.id ? resizeDraft.durationTicks : undefined}
+            onDelete={deleteNote}
+            onResizeStart={startResize}
+          />
         ))}
-        {Array.from({ length: Math.ceil(totalTicks / 960) + 1 }, (_, index) => (
-          <line key={`beat${index}`} x1={(index * 960 * VIEW_W) / totalTicks} x2={(index * 960 * VIEW_W) / totalTicks} y1={0} y2={VIEW_H} stroke="var(--grid-beat)" strokeWidth={0.6} />
-        ))}
-        {notes.map((note) => {
-          const x = (note.startTick / totalTicks) * VIEW_W;
-          const width = Math.max(4, (note.durationTicks / totalTicks) * VIEW_W - 1.5);
-          const y = PAD_TOP + (HIGH_PITCH - note.pitch) * ROW_H;
-          const role = roleById.get(note.id);
+        {pending.map((cell) => {
+          const x = (cell.tick / totalTicks) * VIEW_W;
+          const y = PAD_TOP + (HIGH_PITCH - cell.pitch) * ROW_H;
           return (
-            <g
-              key={note.id}
-              onClick={(event) => {
-                event.stopPropagation();
-                deleteNote(note.id);
-              }}
-              style={{ cursor: 'pointer' }}
-            >
+            <g key={`draft-${cell.tick}`} pointerEvents="none">
               <rect
                 x={x}
                 y={y}
-                width={width}
+                width={Math.max(4, (MELODY_GRID / totalTicks) * VIEW_W - 1.5)}
                 height={Math.max(4, ROW_H - 1)}
                 rx={2}
-                fill={note.source === 'manual' ? 'var(--melody-strong)' : 'var(--melody)'}
-                fillOpacity={0.82}
-                stroke={roleColor(role)}
-                strokeWidth={role === 'clash' || role === 'caution' ? 2 : 1}
+                fill="var(--melody-strong)"
+                fillOpacity={0.55}
+                stroke="var(--melody)"
+                strokeWidth={1}
               />
-              <title>{`${ROLE_LABELS[role ?? 'unharmonized'] ?? ''} · ${note.source === 'manual' ? '手动' : '生成'}（点击删除）`}</title>
             </g>
           );
         })}
@@ -324,6 +544,12 @@ function MelodyRollGrid({ notes, roleById, totalTicks, bar, rollWidth, onClick }
           <line x1={((playheadTick % totalTicks) / totalTicks) * VIEW_W} x2={((playheadTick % totalTicks) / totalTicks) * VIEW_W} y1={0} y2={VIEW_H} stroke="var(--accent)" strokeWidth={2} />
         )}
       </svg>
+      {hover && (
+        <div className="roll-hover-badge" data-testid="melody-roll-pitch" style={{ left: hover.left, top: hover.top }}>
+          {pitchToNoteName(hover.pitch, preferFlats)}
+          {hover.detail ? ` · ${hover.detail}` : ''}
+        </div>
+      )}
     </div>
   );
 }

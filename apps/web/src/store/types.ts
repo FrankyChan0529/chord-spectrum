@@ -95,6 +95,8 @@ export interface AppState {
 
   toggleMelodyEnabled: () => void;
   toggleMelodyCell: (pitch: number, tick: number) => void;
+  paintMelodyCells: (cells: { pitch: number; tick: number }[]) => void;
+  resizeMelodyNote: (id: string, durationTicks: number) => void;
   deleteMelodyNote: (id: string) => void;
   clearGeneratedMelody: () => void;
   generateMelodyAction: (patch?: Partial<MelodyGeneratorConfig>) => void;

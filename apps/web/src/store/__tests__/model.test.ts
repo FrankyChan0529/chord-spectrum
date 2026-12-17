@@ -12,6 +12,9 @@ import {
   trackEndTick,
   patchTrackMix,
   resolveQuickAddTick,
+  paintMelodyCells,
+  melodyCellOccupied,
+  resizeMelodyNote,
 } from '../model';
 import { barTicks } from '@chordspec/core/project';
 import { createChord } from '@chordspec/core/theory';
@@ -29,6 +32,54 @@ describe('web 工作台模型辅助', () => {
     expect(project.melody.notes.length).toBeGreaterThan(4);
     const fit = evaluateMelodyFit(project, { startTick: 0, endTick: projectScopeTicks(project) });
     expect(fit.fit).toBeGreaterThanOrEqual(55);
+  });
+
+  it('拖动写旋律：批量添加 1/8 音符、跳过已占用网格并保持单声部', () => {
+    const blank = createBlankProject();
+    const painted = paintMelodyCells(blank, [
+      { pitch: 72, tick: 0 },
+      { pitch: 74, tick: 480 },
+      { pitch: 76, tick: 960 },
+    ]);
+    expect(painted.melody.notes.map((note) => [note.pitch, note.startTick, note.durationTicks])).toEqual([
+      [72, 0, 480],
+      [74, 480, 480],
+      [76, 960, 480],
+    ]);
+    expect(painted.melody.notes.every((note) => note.source === 'manual')).toBe(true);
+    expect(melodyCellOccupied(painted.melody.notes, 480)).toBe(true);
+    expect(melodyCellOccupied(painted.melody.notes, 1440)).toBe(false);
+    // 跳过已占用网格，不覆盖已有音符
+    const again = paintMelodyCells(painted, [
+      { pitch: 60, tick: 480 },
+      { pitch: 79, tick: 1440 },
+    ]);
+    expect(again.melody.notes.map((note) => note.pitch)).toEqual([72, 74, 76, 79]);
+  });
+
+  it('调整单音符长度：按 1/8 量化、不越过下一个音符并标记为手动锚点', () => {
+    const blank = createBlankProject();
+    const base = paintMelodyCells(blank, [
+      { pitch: 72, tick: 0 },
+      { pitch: 74, tick: 960 },
+    ]);
+    const first = base.melody.notes[0];
+    expect(first).toBeDefined();
+    const resized = resizeMelodyNote(base, first?.id ?? '', 1200);
+    // 下一音起点为 960，时值被裁剪到 960
+    expect(resized.melody.notes[0]?.durationTicks).toBe(960);
+    expect(resized.melody.notes[0]?.source).toBe('manual');
+    expect(resized.melody.notes[1]?.durationTicks).toBe(480);
+    // 无后续音符时可延长；过短 (1) 量化到最小 480
+    const second = resized.melody.notes[1];
+    expect(resizeMelodyNote(resized, second?.id ?? '', 1).melody.notes[1]?.durationTicks).toBe(480);
+    expect(resizeMelodyNote(resized, second?.id ?? '', 1440).melody.notes[1]?.durationTicks).toBe(1440);
+    // 编辑生成的音符后会变为手动锚点
+    const generated = {
+      ...resized,
+      melody: { ...resized.melody, notes: resized.melody.notes.map((note) => ({ ...note, source: 'generated' as const })) },
+    };
+    expect(resizeMelodyNote(generated, second?.id ?? '', 480).melody.notes[1]?.source).toBe('manual');
   });
 
   it('双击快速添加目标：未选中小节取首个空小节，选中小节时取该小节', () => {

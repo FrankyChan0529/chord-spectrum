@@ -42,6 +42,8 @@ import {
   projectScopeTicks,
   removeBlock,
   toggleMelodyCell as toggleCellModel,
+  paintMelodyCells as paintMelodyCellsModel,
+  resizeMelodyNote as resizeMelodyNoteModel,
   trackEndTick,
 } from './model';
 
@@ -516,6 +518,8 @@ export const useProjectStore = create<AppState>((set, get) => ({
     get().commit((project) => ({ ...project, melody: { ...project.melody, enabled: !project.melody.enabled } })),
 
   toggleMelodyCell: (pitch, tick) => get().commit((project) => toggleCellModel(project, pitch, tick)),
+  paintMelodyCells: (cells) => get().commit((project) => paintMelodyCellsModel(project, cells)),
+  resizeMelodyNote: (id, durationTicks) => get().commit((project) => resizeMelodyNoteModel(project, id, durationTicks)),
 
   deleteMelodyNote: (id) =>
     get().commit((project) => ({

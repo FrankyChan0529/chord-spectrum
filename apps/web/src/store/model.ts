@@ -156,6 +156,46 @@ export function toggleMelodyCell(project: Project, pitch: number, tick: number):
   return { ...project, melody: { ...project.melody, notes: normalizeSingleVoice(notes) } };
 }
 
+/** 判断某个 1/8 网格时值区间是否已被旋律音占用（用于拖动写旋律时跳过已有内容）。 */
+export function melodyCellOccupied(notes: readonly NoteEvent[], tick: number): boolean {
+  const quantized = Math.max(0, Math.round(tick / MELODY_GRID) * MELODY_GRID);
+  return notes.some((note) => note.startTick < quantized + MELODY_GRID && note.startTick + note.durationTicks > quantized);
+}
+
+/** 拖动写旋律：批量写入 1/8 手动音符（跳过已被占用的网格，只提交一次撤销快照）。 */
+export function paintMelodyCells(project: Project, cells: readonly { pitch: number; tick: number }[]): Project {
+  const notes = [...project.melody.notes];
+  for (const cell of cells) {
+    const quantized = Math.max(0, Math.round(cell.tick / MELODY_GRID) * MELODY_GRID);
+    if (melodyCellOccupied(notes, quantized)) continue;
+    notes.push({
+      id: createId('mel'),
+      pitch: Math.max(0, Math.min(127, Math.round(cell.pitch))),
+      startTick: quantized,
+      durationTicks: MELODY_GRID,
+      velocity: 90,
+      source: 'manual',
+    });
+  }
+  return { ...project, melody: { ...project.melody, notes: normalizeSingleVoice(notes) } };
+}
+
+/** 调整单个旋律音的时值：按 1/8 网格量化，最小 1/8，最大到下一个音符起点；编辑后标记为手动锚点。 */
+export function resizeMelodyNote(project: Project, noteId: string, durationTicks: number): Project {
+  const note = project.melody.notes.find((item) => item.id === noteId);
+  if (!note) return project;
+  const quantized = Math.max(MELODY_GRID, Math.round(durationTicks / MELODY_GRID) * MELODY_GRID);
+  const ordered = sortNotes(project.melody.notes);
+  const index = ordered.findIndex((item) => item.id === noteId);
+  const next = index >= 0 ? ordered[index + 1] : undefined;
+  const maxDuration = next ? Math.max(MELODY_GRID, next.startTick - note.startTick) : quantized;
+  const finalDuration = Math.min(quantized, maxDuration);
+  const notes = project.melody.notes.map((item) =>
+    item.id === noteId ? { ...item, durationTicks: finalDuration, source: 'manual' as const } : item,
+  );
+  return { ...project, melody: { ...project.melody, notes: normalizeSingleVoice(notes) } };
+}
+
 /** 清空生成的旋律音，保留手动音符。 */
 export function clearGeneratedNotes(project: Project): Project {
   return {
