@@ -1286,3 +1286,133 @@ input[type='range'] {
   background: color-mix(in srgb, #2f7df6 8%, var(--bg-elevated));
 }
 
+/* ===== Chord Library: root piano, Top 3 reference, visual filters ===== */
+.keyboard.root-keyboard {
+  height: 72px;
+  flex: 0 0 auto;
+}
+.root-keyboard .key-white {
+  font-size: 9px;
+  padding-bottom: 3px;
+  color: var(--text-2);
+}
+.root-keyboard .key-white .key-dot {
+  top: 9px;
+  width: 6px;
+  height: 6px;
+}
+.root-keyboard .key-black .key-dot {
+  top: 6px;
+  width: 5px;
+  height: 5px;
+}
+.ref-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ref-card {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+.ref-card.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-elevated));
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.ref-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 6px 8px;
+  border: none !important;
+  border-radius: 0;
+  background: transparent !important;
+  text-align: left;
+  min-height: 0;
+  color: inherit;
+}
+.ref-main:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent) !important;
+}
+.ref-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ref-reasons {
+  font-size: 10.5px;
+  line-height: 15px;
+  color: var(--text-2);
+}
+.ref-card > .icon-btn {
+  align-self: center;
+  margin-right: 5px;
+  flex: 0 0 auto;
+}
+.family-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.filter-chip {
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: var(--bg-elevated);
+  color: var(--text-2);
+}
+.filter-chip:hover {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}
+.filter-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #0b0e14;
+  font-weight: 600;
+}
+.quality-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  max-height: 236px;
+  overflow-y: auto;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.quality-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-height: 42px;
+  padding: 5px 7px;
+  text-align: left;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+}
+.quality-item .chord-name {
+  color: var(--text-1);
+}
+.quality-item:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+.quality-item.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-elevated));
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+

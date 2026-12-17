@@ -34,6 +34,11 @@ export {
   type HarmonicFunction,
 } from './helpers';
 export {
+  rankRootQualities,
+  type RootQualityOption,
+  type RankRootQualitiesInput,
+} from './root-qualities';
+export {
   recommendOpeningChords,
   recommendNextChords,
   type Recommendation,

@@ -9,12 +9,18 @@ import {
   qualitiesForTier,
   qualityById,
   spellChordTones,
+  type ChordSymbol,
+  type QualityDef,
+  type QualityFamily,
   type Tier,
 } from '@chordspec/core/theory';
 import { voicingCandidates } from '@chordspec/core/voicing';
+import { rankRootQualities, type RootQualityOption } from '@chordspec/core/recommend';
 import { barTicks } from '@chordspec/core/project';
+import { Icon } from './Icon';
 
 const ROOTS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const WHITE_PCS = new Set([0, 2, 4, 5, 7, 9, 11]);
 const FAMILY_LABELS: Record<string, string> = {
   triad: '三和弦',
   suspended: '挂留',
@@ -25,8 +31,141 @@ const FAMILY_LABELS: Record<string, string> = {
   altered: '变化/属',
   omit: '省略',
 };
+const FAMILY_ORDER: QualityFamily[] = ['triad', 'suspended', 'added', 'sixth', 'seventh', 'extended', 'altered', 'omit'];
 const INVERSION_NAMES = ['原位', '第一转位', '第二转位', '第三转位'];
 const INVERSION_HINTS = ['根音低音', '三音低音', '五音低音', '七音低音'];
+
+function prettyNote(name: string): string {
+  return name.replace('b', '♭').replace('#', '♯');
+}
+
+function buildOctaveKeys(): { pitch: number; pc: number; whiteIndex: number; isWhite: boolean }[] {
+  const keys: { pitch: number; pc: number; whiteIndex: number; isWhite: boolean }[] = [];
+  let whiteIndex = 0;
+  for (let pitch = 60; pitch <= 71; pitch += 1) {
+    const pc = pitch % 12;
+    const isWhite = WHITE_PCS.has(pc);
+    keys.push({ pitch, pc, whiteIndex: isWhite ? whiteIndex++ : whiteIndex, isWhite });
+  }
+  return keys;
+}
+
+const OCTAVE_KEYS = buildOctaveKeys();
+const ROOT_WHITE_COUNT = 7;
+
+interface RootPianoProps {
+  rootPc: number;
+  chordTonePcs: Set<number>;
+  onPick: (pc: number) => void;
+}
+
+/** 可视化根音筛选：点击琴键选择根音；蓝点标出当前所选和弦的和弦音。 */
+function RootPiano({ rootPc, chordTonePcs, onPick }: RootPianoProps) {
+  const whiteWidth = 100 / ROOT_WHITE_COUNT;
+  const blackWidth = whiteWidth * 0.62;
+  const renderKey = (key: (typeof OCTAVE_KEYS)[number]) => {
+    const active = key.pc === rootPc;
+    const dot = chordTonePcs.has(key.pc);
+    const className = `${key.isWhite ? 'key-white' : 'key-black'}${active ? ' active' : ''}${dot ? ' chord-tone' : ''}`;
+    const style = key.isWhite
+      ? { left: `${key.whiteIndex * whiteWidth}%`, width: `${whiteWidth}%` }
+      : { left: `${key.whiteIndex * whiteWidth - blackWidth / 2}%`, width: `${blackWidth}%` };
+    return (
+      <button
+        key={key.pitch}
+        type="button"
+        aria-label={`根音 ${prettyNote(ROOTS[key.pc] ?? 'C')}`}
+        data-tip={`点击选择根音 ${prettyNote(ROOTS[key.pc] ?? 'C')}；蓝点为当前和弦音`}
+        className={className}
+        style={style}
+        onClick={() => onPick(key.pc)}
+      >
+        {dot && <span className="key-dot" />}
+        {key.isWhite ? prettyNote(ROOTS[key.pc] ?? 'C') : ''}
+      </button>
+    );
+  };
+  return (
+    <div className="keyboard root-keyboard" role="group" aria-label="根音筛选钢琴键盘">
+      {OCTAVE_KEYS.filter((key) => key.isWhite).map(renderKey)}
+      {OCTAVE_KEYS.filter((key) => !key.isWhite).map(renderKey)}
+    </div>
+  );
+}
+
+interface ReferenceProps {
+  options: RootQualityOption[];
+  activeQuality: string;
+  onPick: (qualityId: string) => void;
+  onPreview: (chord: ChordSymbol) => void;
+}
+
+function ReferenceList({ options, activeQuality, onPick, onPreview }: ReferenceProps) {
+  return (
+    <div className="ref-list" data-testid="root-quality-reference">
+      {options.map((option, index) => (
+        <div key={option.qualityId} className={`ref-card${activeQuality === option.qualityId ? ' active' : ''}`}>
+          <button
+            type="button"
+            className="ref-main"
+            data-tip={`参考 ${index + 1}：点击选择 ${formatChordSymbol(option.chord)}；参考分 ${option.score}`}
+            onClick={() => onPick(option.qualityId)}
+          >
+            <span className="ref-head">
+              <span className="chord-name" style={{ fontSize: 14 }}>{formatChordSymbol(option.chord)}</span>
+              <span className="chip accent">{index === 0 ? '首选' : `参考 ${index + 1}`}</span>
+              <span className="dim mono">{option.score} 分</span>
+            </span>
+            <span className="ref-reasons">{option.reasons.slice(0, 2).join(' · ')}</span>
+          </button>
+          <button
+            type="button"
+            className="icon-btn tiny"
+            data-tip="试听该参考和弦的候选排列"
+            onClick={() => onPreview(option.chord)}
+          >
+            <Icon name="play" size={11} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+interface QualityGridProps {
+  options: { quality: QualityDef; chord: ChordSymbol }[];
+  activeQuality: string;
+  onPick: (qualityId: string) => void;
+}
+
+function QualityGrid({ options, activeQuality, onPick }: QualityGridProps) {
+  return (
+    <div className="quality-grid" data-testid="root-quality-list">
+      {options.map(({ quality, chord }) => (
+        <button
+          key={quality.id}
+          type="button"
+          className={`quality-item${activeQuality === quality.id ? ' active' : ''}`}
+          data-tip={`${formatChordSymbol(chord)} · ${FAMILY_LABELS[quality.family] ?? quality.family}${quality.tier === 'advanced' ? ' · 高阶色彩' : ''}`}
+          onClick={() => onPick(quality.id)}
+        >
+          <span className="chord-name" style={{ fontSize: 14 }}>{formatChordSymbol(chord)}</span>
+          <span className="dim">{FAMILY_LABELS[quality.family] ?? quality.family}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function slotContext(blocks: { startTick: number; durationTicks: number; chord: ChordSymbol }[], activeStart: number) {
+  const sorted = [...blocks].sort((a, b) => a.startTick - b.startTick);
+  const current = sorted.find((block) => activeStart >= block.startTick && activeStart < block.startTick + block.durationTicks)
+    ?? sorted.find((block) => block.startTick === activeStart)
+    ?? null;
+  const prev = [...sorted].reverse().find((block) => block.startTick < (current?.startTick ?? activeStart)) ?? null;
+  const next = sorted.find((block) => block.startTick > (current?.startTick ?? activeStart - 1)) ?? null;
+  return { prevChord: prev?.chord ?? null, nextChord: next?.chord ?? null };
+}
 
 export function ChordLibrary() {
   const store = useProjectStore();
@@ -34,14 +173,34 @@ export function ChordLibrary() {
   const [root, setRoot] = useState('C');
   const [quality, setQuality] = useState('maj7');
   const [inversion, setInversion] = useState<number | 'auto'>('auto');
+  const [family, setFamily] = useState<QualityFamily | 'all'>('all');
   const qualities = useMemo(() => qualitiesForTier(project.tier as Tier), [project.tier]);
-  const activeQuality = qualities.some((item) => item.id === quality) ? quality : qualities[0]?.id ?? 'maj';
+  const qualityIds = useMemo(() => new Set(qualities.map((item) => item.id)), [qualities]);
+  const bar = barTicks(project.timeSignature);
+  const activeStart = store.activeSlotStart;
+  const { prevChord, nextChord } = useMemo(() => slotContext(project.blocks, activeStart), [project.blocks, activeStart]);
+  const ranked = useMemo(
+    () => rankRootQualities({ rootName: root, key: project.key, tier: project.tier, prevChord, nextChord, limit: 3 }),
+    [root, project.key, project.tier, prevChord, nextChord],
+  );
+  const activeQuality = qualityIds.has(quality) ? quality : ranked[0]?.qualityId ?? qualities[0]?.id ?? 'maj';
   const chord = useMemo(() => createChord(root, activeQuality), [root, activeQuality]);
   const qualityDef = qualityById(activeQuality);
   const orderedTones = useMemo(() => [...qualityDef.tones].sort((a, b) => a.semitones - b.semitones), [qualityDef]);
   const maxInversion = Math.min(3, Math.max(0, orderedTones.length - 1));
   const effectiveInversion = inversion === 'auto' ? 'auto' : Math.min(inversion, maxInversion);
   const spelled = useMemo(() => spellChordTones(chord.rootPc, chord.rootName, qualityDef), [chord, qualityDef]);
+  const chordTonePcs = useMemo(() => new Set([chord.rootPc, ...spelled.map((item) => item.pc)]), [chord.rootPc, spelled]);
+  const visibleFamilies = useMemo(() => FAMILY_ORDER.filter((item) => qualities.some((q) => q.family === item)), [qualities]);
+  const effectiveFamily = family === 'all' || visibleFamilies.includes(family) ? family : 'all';
+  const visibleQualities = useMemo(
+    () => (effectiveFamily === 'all' ? qualities : qualities.filter((item) => item.family === effectiveFamily)),
+    [qualities, effectiveFamily],
+  );
+  const options = useMemo(
+    () => visibleQualities.map((item) => ({ quality: item, chord: createChord(root, item.id) })),
+    [visibleQualities, root],
+  );
 
   const inversionOptions = useMemo(
     () =>
@@ -50,8 +209,7 @@ export function ChordLibrary() {
         if (!tone) return { value: index, label: INVERSION_NAMES[index] ?? `转位 ${index}` };
         const pc = pcOf(chord.rootPc + tone.semitones);
         const name = spelled.find((item) => item.pc === pc)?.name ?? '';
-        const hint = INVERSION_HINTS[index] ?? '';
-        return { value: index, label: `${INVERSION_NAMES[index] ?? `转位 ${index}`} · ${hint}${name ? ` ${name}` : ''}` };
+        return { value: index, label: `${INVERSION_NAMES[index] ?? `转位 ${index}`} · ${INVERSION_HINTS[index] ?? ''}${name ? ` ${name}` : ''}` };
       }),
     [maxInversion, orderedTones, spelled, chord.rootPc],
   );
@@ -69,9 +227,13 @@ export function ChordLibrary() {
     return { ...chord, bassPc, bassName };
   }, [chord, effectiveInversion, orderedTones, spelled]);
 
-  const bar = barTicks(project.timeSignature);
   const slotBar = Math.floor(store.activeSlotStart / bar) + 1;
   const inversionLabel = effectiveInversion === 'auto' ? '自动排列' : INVERSION_NAMES[effectiveInversion] ?? `转位 ${effectiveInversion}`;
+  const pickRootPc = (pc: number) => setRoot(ROOTS[pc] ?? 'C');
+  const previewChordVoicing = (target: ChordSymbol) => {
+    const pitches = voicingCandidates(target)[0] ?? [60, 64, 67];
+    store.previewChord(pitches);
+  };
 
   return (
     <section className="panel">
@@ -82,21 +244,15 @@ export function ChordLibrary() {
       <div className="grid-2">
         <label className="field">
           根音
-          <select aria-label="和弦根音" value={root} onChange={(event) => setRoot(event.target.value)}>
+          <select aria-label="和弦根音" data-tip="选择根音，下方会列出该根音的全部可用和弦品质并给出 Top 3 参考" value={root} onChange={(event) => setRoot(event.target.value)}>
             {ROOTS.map((item) => (
-              <option key={item} value={item}>{item.replace('b', '♭').replace('#', '♯')}</option>
+              <option key={item} value={item}>{prettyNote(item)}</option>
             ))}
           </select>
         </label>
         <label className="field">
-          品质（{project.tier === 'basic' ? '基础' : project.tier === 'extended' ? '扩展' : '高阶'}）
-          <select
-            aria-label="和弦品质"
-            value={activeQuality}
-            onChange={(event) => {
-              setQuality(event.target.value);
-            }}
-          >
+          档位品质（{project.tier === 'basic' ? '基础' : project.tier === 'extended' ? '扩展' : '高阶'}）
+          <select aria-label="和弦品质" data-tip="按当前档位筛选品质；下方列表与 Top 3 参考同步更新" value={activeQuality} onChange={(event) => setQuality(event.target.value)}>
             {qualities.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.suffix || '大三和弦'} · {FAMILY_LABELS[item.family] ?? item.family}
@@ -105,11 +261,38 @@ export function ChordLibrary() {
           </select>
         </label>
       </div>
+      <RootPiano rootPc={chord.rootPc} chordTonePcs={chordTonePcs} onPick={pickRootPc} />
+      <div className="section-title">Top 3 参考（{prettyNote(root)} 根音 · 调性/上下文排序）</div>
+      <ReferenceList options={ranked} activeQuality={activeQuality} onPick={setQuality} onPreview={previewChordVoicing} />
+      <div className="section-title">该根音和弦列表（{visibleQualities.length} / {qualities.length}）</div>
+      <div className="family-filter" role="group" aria-label="和弦类别筛选">
+        <button
+          type="button"
+          className={`filter-chip${effectiveFamily === 'all' ? ' active' : ''}`}
+          data-tip="显示当前档位下该根音的全部和弦"
+          onClick={() => setFamily('all')}
+        >
+          全部 {qualities.length}
+        </button>
+        {visibleFamilies.map((item) => (
+          <button
+            key={item}
+            type="button"
+            className={`filter-chip${effectiveFamily === item ? ' active' : ''}`}
+            data-tip={`只看${FAMILY_LABELS[item] ?? item}类别的和弦`}
+            onClick={() => setFamily(item)}
+          >
+            {FAMILY_LABELS[item] ?? item} {qualities.filter((q) => q.family === item).length}
+          </button>
+        ))}
+      </div>
+      <QualityGrid options={options} activeQuality={activeQuality} onPick={setQuality} />
       <label className="field">
         转位
         <select
           aria-label="和弦转位"
           data-testid="chord-inversion-select"
+          data-tip="选择转位会把对应和弦音放在低音；自动由声部进行决定"
           value={String(effectiveInversion)}
           onChange={(event) => setInversion(event.target.value === 'auto' ? 'auto' : Number(event.target.value))}
         >
@@ -133,15 +316,18 @@ export function ChordLibrary() {
         <div className="row">
           <button
             className="primary"
+            data-tip={`将 ${formatChordSymbol(displayChord)} 写入第 ${slotBar} 小节槽位并自动排列`}
             onClick={() => store.addChordToActiveSlot(createChord(root, activeQuality), effectiveInversion)}
           >
             写入第 {slotBar} 小节
           </button>
-          <button onClick={() => store.previewChord(previewVoicing)}>试听候选排列</button>
+          <button data-tip="按所选转位与声部排列试听该和弦" onClick={() => store.previewChord(previewVoicing)}>
+            试听候选排列
+          </button>
         </div>
       </div>
-      <div className="dim">
-        三档范围：基础 8 种、扩展 22 种、高阶 70 种品质；转位会将对应和弦音放在低音（如 C/E、C/G），自动模式由声部进行决定。
+      <div className="dim" data-tip="Top 3 参考结合当前调性顺阶程度、前后和弦关系与品质常见度；只作参考，可自由选择列表中的任意品质">
+        钢琴键盘可点选根音；蓝点为当前所选中和弦音。Top 3 为参考排序，可自由选择列表中的任意和弦。
       </div>
     </section>
   );
