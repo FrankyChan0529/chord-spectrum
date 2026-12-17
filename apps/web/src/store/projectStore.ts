@@ -32,6 +32,7 @@ import {
   createStarterProject,
   firstEmptyBar,
   keyFromSelection,
+  resolveQuickAddTick,
   loadStoredProject,
   inversionFromChord,
   melodySoloPreviewProject,
@@ -62,6 +63,7 @@ function resetTransient() {
     future: [] as Project[],
     selectedBlockId: null,
     activeSlotStart: 0,
+    slotPinned: false,
     selectedPitches: [] as number[],
     recognition: null,
     recMode: 'none' as const,
@@ -81,6 +83,7 @@ export const useProjectStore = create<AppState>((set, get) => ({
   future: [],
   selectedBlockId: null,
   activeSlotStart: 0,
+  slotPinned: false,
   selectedPitches: [],
   recognition: null,
   recMode: 'none',
@@ -203,11 +206,11 @@ export const useProjectStore = create<AppState>((set, get) => ({
   setActiveSlot: (tick) => {
     const project = get().project;
     const block = chordBlockAt(project.blocks, tick) ?? project.blocks.find((item) => item.startTick === tick) ?? null;
-    set({ activeSlotStart: tick, selectedBlockId: block?.id ?? null });
+    set({ activeSlotStart: tick, selectedBlockId: block?.id ?? null, slotPinned: true });
   },
   selectBlock: (id) => {
     const block = id ? get().project.blocks.find((item) => item.id === id) ?? null : null;
-    set({ selectedBlockId: id, activeSlotStart: block?.startTick ?? get().activeSlotStart });
+    set({ selectedBlockId: id, activeSlotStart: block?.startTick ?? get().activeSlotStart, slotPinned: true });
   },
 
   togglePitch: (pitch) => {
@@ -234,7 +237,7 @@ export const useProjectStore = create<AppState>((set, get) => ({
       ),
     };
     get().commit(() => next);
-    set({ selectedBlockId: result.blockId, activeSlotStart: firstEmptyBar(next) });
+    set({ selectedBlockId: result.blockId, activeSlotStart: firstEmptyBar(next), slotPinned: false });
     get().showToast(`已写入 ${formatChordSymbol(candidate.chord)}`, 'success');
   },
 
@@ -245,8 +248,30 @@ export const useProjectStore = create<AppState>((set, get) => ({
     const duration = barTicks(project.timeSignature);
     const result = applyChordAtTick(project, start, duration, chord, undefined, inversion);
     get().commit(() => result.project);
-    set({ selectedBlockId: result.blockId, activeSlotStart: firstEmptyBar(result.project) });
+    set({ selectedBlockId: result.blockId, activeSlotStart: firstEmptyBar(result.project), slotPinned: false });
     get().showToast(`已写入 ${formatChordSymbol(chord)} 到第 ${Math.floor(start / duration) + 1} 小节`, 'success');
+  },
+
+  addChordToQuickSlot: (chord: ChordSymbol, inversion: number | 'auto' = 'auto') => {
+    const state = get();
+    const project = state.project;
+    const bar = barTicks(project.timeSignature);
+    const target = resolveQuickAddTick(project, state.slotPinned, state.activeSlotStart);
+    const targetBar = Math.floor(target / bar);
+    if (targetBar >= 32) {
+      get().showToast('已达到最大 32 小节，请选中小节替换已有和弦', 'error');
+      return;
+    }
+    const nextPhraseBars = Math.max(project.phraseBars, targetBar + 1);
+    const base = nextPhraseBars === project.phraseBars ? project : { ...project, phraseBars: nextPhraseBars };
+    const result = applyChordAtTick(base, target, bar, chord, undefined, inversion);
+    get().commit(() => result.project);
+    set({
+      selectedBlockId: result.blockId,
+      activeSlotStart: state.slotPinned ? target : firstEmptyBar(result.project),
+      slotPinned: state.slotPinned,
+    });
+    get().showToast(`已添加 ${formatChordSymbol(chord)} 到第 ${targetBar + 1} 小节`, 'success');
   },
 
   applyChordAtSlot: (startTick, durationTicks, chord, blockId) => {
@@ -436,6 +461,7 @@ export const useProjectStore = create<AppState>((set, get) => ({
     set({
       selectedBlockId: result.blockId,
       activeSlotStart: start + duration,
+      slotPinned: false,
       recommendations: [],
       recMode: 'none',
     });

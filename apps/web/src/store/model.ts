@@ -81,6 +81,11 @@ export function firstEmptyBar(project: Project): number {
   return project.blocks.reduce((max, block) => Math.max(max, block.startTick + block.durationTicks), 0);
 }
 
+/** 双击快速添加的目标槽位：显式选中小节时用选中小节，否则用首个空小节。 */
+export function resolveQuickAddTick(project: Project, slotPinned: boolean, activeSlotStart: number): number {
+  return slotPinned ? activeSlotStart : firstEmptyBar(project);
+}
+
 export interface SlotApplyResult {
   project: Project;
   blockId: string;

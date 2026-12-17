@@ -25,6 +25,8 @@ export interface AppState {
   future: Project[];
   selectedBlockId: string | null;
   activeSlotStart: number;
+  /** 用户是否显式选中小节/和弦块（用于双击快速添加时区分「选中小节」与「首个空小节」） */
+  slotPinned: boolean;
   selectedPitches: number[];
   recognition: RecognitionResult | null;
   recMode: RecMode;
@@ -63,6 +65,7 @@ export interface AppState {
   adoptCandidate: (candidate: RecognitionCandidate) => void;
 
   addChordToActiveSlot: (chord: ChordSymbol, inversion?: number | 'auto') => void;
+  addChordToQuickSlot: (chord: ChordSymbol, inversion?: number | 'auto') => void;
   applyChordAtSlot: (startTick: number, durationTicks: number, chord: ChordSymbol, blockId?: string) => string | null;
   deleteBlock: (id: string) => void;
   toggleLock: (id: string) => void;

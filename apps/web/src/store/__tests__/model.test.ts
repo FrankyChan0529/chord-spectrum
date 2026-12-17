@@ -11,6 +11,7 @@ import {
   inversionFromChord,
   trackEndTick,
   patchTrackMix,
+  resolveQuickAddTick,
 } from '../model';
 import { barTicks } from '@chordspec/core/project';
 import { createChord } from '@chordspec/core/theory';
@@ -28,6 +29,18 @@ describe('web 工作台模型辅助', () => {
     expect(project.melody.notes.length).toBeGreaterThan(4);
     const fit = evaluateMelodyFit(project, { startTick: 0, endTick: projectScopeTicks(project) });
     expect(fit.fit).toBeGreaterThanOrEqual(55);
+  });
+
+  it('双击快速添加目标：未选中小节取首个空小节，选中小节时取该小节', () => {
+    const starter = createStarterProject();
+    // 示例项目 4 小节均已有和弦，首个空小节为第 5 小节（tick 15360）
+    expect(resolveQuickAddTick(starter, false, 0)).toBe(15360);
+    expect(resolveQuickAddTick(starter, true, 3840)).toBe(3840);
+    const blank = createBlankProject();
+    expect(resolveQuickAddTick(blank, false, 0)).toBe(0);
+    // 空白项目写入第 1 小节后，未选中状态下目标推进到第 2 小节
+    const after = applyChordAtTick(blank, 0, barTicks(blank.timeSignature), createChord('C', 'maj7')).project;
+    expect(resolveQuickAddTick(after, false, 0)).toBe(3840);
   });
 
   it('空白项目与槽位写入、自动排列', () => {
