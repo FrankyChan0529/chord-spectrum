@@ -71,6 +71,8 @@ export const GENERATOR_WEIGHTS = {
   leapMaxWide: 12,
 } as const;
 
+export type MelodyContourKind = 'arch' | 'wave' | 'leap' | 'cinematic' | 'jazz';
+
 export interface MelodyPresetDef {
   id: MelodyPresetId;
   name: string;
@@ -78,14 +80,151 @@ export interface MelodyPresetDef {
   leapProbability: number;
   maxLeap: number;
   swing: number;
+  /** 走向轮廓类型 */
+  contour: MelodyContourKind;
+  /** 轮廓跨度（半音） */
+  contourSpan: number;
+  /** 休止倾向（0–1） */
+  restBias: number;
+  /** 节奏动机库：正数为音符时值（1/8 网格数），负数为同时值的休止 */
+  rhythmCells: readonly (readonly number[])[];
 }
 
+const COMMON_CELLS: readonly (readonly number[])[] = [
+  [2],
+  [3],
+  [4],
+  [1, 1],
+  [2, 1],
+  [1, 2],
+  [1, 1, 1],
+  [-1],
+  [-1, 1],
+];
+
 export const MELODY_PRESETS: Readonly<Record<MelodyPresetId, MelodyPresetDef>> = {
-  lyrical: { id: 'lyrical', name: '抒情', densityMul: 0.9, leapProbability: 0.15, maxLeap: 7, swing: 0.5 },
-  groove: { id: 'groove', name: '轻快律动', densityMul: 1.15, leapProbability: 0.2, maxLeap: 7, swing: 0.56 },
-  bright_leaps: { id: 'bright_leaps', name: '明亮跳进', densityMul: 1.0, leapProbability: 0.35, maxLeap: 9, swing: 0.5 },
-  cinematic: { id: 'cinematic', name: '电影宽广', densityMul: 0.75, leapProbability: 0.3, maxLeap: 12, swing: 0.5 },
-  jazz: { id: 'jazz', name: '爵士即兴', densityMul: 1.2, leapProbability: 0.25, maxLeap: 8, swing: 0.58 },
+  lyrical: {
+    id: 'lyrical',
+    name: '抒情',
+    densityMul: 0.9,
+    leapProbability: 0.16,
+    maxLeap: 7,
+    swing: 0.5,
+    contour: 'arch',
+    contourSpan: 7,
+    restBias: 0.55,
+    rhythmCells: [
+      ...COMMON_CELLS,
+      [2, 2, 2, 2],
+      [4, 2, 2],
+      [2, 1, 1, 2, 2],
+      [3, 1, 2, 2],
+      [2, 2, 3, 1],
+      [2, 2, 2, 1, 1],
+      [1, 1, 2, 4],
+      [6, 2],
+      [4, 4],
+      [-1, 2, 2, 1, 2],
+      [2, 2, -1, 2, 1],
+    ],
+  },
+  groove: {
+    id: 'groove',
+    name: '轻快律动',
+    densityMul: 1.2,
+    leapProbability: 0.24,
+    maxLeap: 7,
+    swing: 0.56,
+    contour: 'wave',
+    contourSpan: 5,
+    restBias: 0.22,
+    rhythmCells: [
+      ...COMMON_CELLS,
+      [1, 1, 2, 1, 1, 2],
+      [2, 1, 1, 2, 1, 1],
+      [1, 2, 1, 1, 1, 2],
+      [2, 2, 1, 1, 2],
+      [3, 1, 1, 1, 2],
+      [1, 1, 1, 1, 2, 2],
+      [2, 1, 1, 2, 2],
+      [-1, 1, 2, 2, 1, 1],
+      [1, 1, 1, 1, 4],
+      [2, 1, 1, 4],
+    ],
+  },
+  bright_leaps: {
+    id: 'bright_leaps',
+    name: '明亮跳进',
+    densityMul: 1.0,
+    leapProbability: 0.42,
+    maxLeap: 9,
+    swing: 0.5,
+    contour: 'leap',
+    contourSpan: 10,
+    restBias: 0.32,
+    rhythmCells: [
+      ...COMMON_CELLS,
+      [2, 2, 2, 2],
+      [1, 1, 2, 1, 1, 2],
+      [2, 1, 1, 2, 2],
+      [3, 1, 2, 2],
+      [2, 1, 1, 4],
+      [1, 2, 2, 1, 2],
+      [-1, 2, 2, 2, 1],
+      [4, 2, 2],
+      [2, 2, 4],
+      [1, 1, 4, 2],
+    ],
+  },
+  cinematic: {
+    id: 'cinematic',
+    name: '电影宽广',
+    densityMul: 0.72,
+    leapProbability: 0.3,
+    maxLeap: 12,
+    swing: 0.5,
+    contour: 'cinematic',
+    contourSpan: 13,
+    restBias: 0.68,
+    rhythmCells: [
+      ...COMMON_CELLS,
+      [4, 4],
+      [6, 2],
+      [3, 3, 2],
+      [4, 2, 2],
+      [6, 1, 1],
+      [2, 4, 2],
+      [8],
+      [4, -1, 3],
+      [-1, 4, 3],
+      [2, 2, 2, 2],
+      [3, 1, 4],
+    ],
+  },
+  jazz: {
+    id: 'jazz',
+    name: '爵士即兴',
+    densityMul: 1.25,
+    leapProbability: 0.3,
+    maxLeap: 8,
+    swing: 0.58,
+    contour: 'jazz',
+    contourSpan: 8,
+    restBias: 0.26,
+    rhythmCells: [
+      ...COMMON_CELLS,
+      [1, 1, 1, 1, 1, 1, 2],
+      [2, 1, 1, 1, 1, 2],
+      [3, 3, 2],
+      [1, 3, 2, 2],
+      [2, 2, 1, 1, 1, 1],
+      [1, 1, 2, 1, 1, 2],
+      [3, 1, 2, 2],
+      [1, 2, 1, 2, 2],
+      [2, 1, 2, 1, 2],
+      [4, 2, 2],
+    ],
+  },
 };
 
 /** 和弦可用色彩音 / avoid 音（相对根音半音数）。 */

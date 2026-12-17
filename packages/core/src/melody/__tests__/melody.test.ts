@@ -294,4 +294,37 @@ describe('melody 生成（设计稿 4.7.3）', () => {
     expect(pcOf(60)).toBe(0);
     expect(createKey('C', 'major').mode).toBe('major');
   });
+
+  it('旋律多样性（v1.2）：节奏含多种时值、非正拍起音与休止间隙', () => {
+    const project = buildProject();
+    const range = { startTick: 0, endTick: 15360 };
+    const config = { ...defaultGeneratorConfig(), variantSeed: 1, presetId: 'lyrical' as const };
+    const track = generateMelody(project, range, config);
+    const durations = new Set(track.notes.map((item) => item.durationTicks));
+    expect(durations.size).toBeGreaterThanOrEqual(3);
+    const offbeats = track.notes.filter((item) => item.startTick % 960 !== 0);
+    expect(offbeats.length).toBeGreaterThan(0);
+    const gaps = track.notes.filter((item, index) => {
+      const prev = track.notes[index - 1];
+      return prev ? item.startTick > prev.startTick + prev.durationTicks : item.startTick >= 480;
+    });
+    expect(gaps.length).toBeGreaterThan(0);
+  });
+
+  it('旋律多样性（v1.2）：走向跨度与方向变化，不同预设结果可区分', () => {
+    const project = buildProject();
+    const range = { startTick: 0, endTick: 15360 };
+    const fingerprints = new Set<string>();
+    for (const presetId of ['lyrical', 'groove', 'bright_leaps', 'cinematic', 'jazz'] as const) {
+      const track = generateMelody(project, range, { ...defaultGeneratorConfig(), presetId, variantSeed: 1 });
+      const pitches = track.notes.map((item) => item.pitch);
+      const span = Math.max(...pitches) - Math.min(...pitches);
+      expect(span).toBeGreaterThanOrEqual(6);
+      const moves = pitches.slice(1).map((pitch, index) => pitch - (pitches[index] ?? pitch));
+      const directionChanges = moves.filter((move, index) => index > 0 && move !== 0 && Math.sign(move) !== Math.sign(moves[index - 1] ?? 0)).length;
+      expect(directionChanges).toBeGreaterThanOrEqual(2);
+      fingerprints.add(`${presetId}:${track.notes.map((item) => `${item.startTick}/${item.pitch}/${item.durationTicks}`).join(',')}`);
+    }
+    expect(fingerprints.size).toBe(5);
+  });
 });
