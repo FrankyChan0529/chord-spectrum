@@ -3,6 +3,7 @@ import { useProjectStore } from '../store/projectStore';
 import { analyzeChord, formatChordSymbol, functionLabel, pitchToNoteName, prefersFlats } from '@chordspec/core/theory';
 import { scoreChord } from '@chordspec/core/emotion';
 import { evaluateMelodyFit } from '@chordspec/core/melody';
+import { barTicks } from '@chordspec/core/project';
 import { projectScopeTicks } from '../store/model';
 
 export function Inspector() {
@@ -67,7 +68,7 @@ export function Inspector() {
     <section className="panel">
       <h2>
         <span>和弦检视器</span>
-        <span className="hint mono">第 {Math.floor(block.startTick / (3840 * (project.timeSignature.numerator / 4) / (project.timeSignature.denominator / 4))) + 1} 小节</span>
+        <span className="hint mono">第 {Math.floor(block.startTick / barTicks(project.timeSignature)) + 1} 小节</span>
       </h2>
       <div className="row" style={{ alignItems: 'baseline', justifyContent: 'space-between' }}>
         <span className="chord-name big">{formatChordSymbol(block.chord)}</span>

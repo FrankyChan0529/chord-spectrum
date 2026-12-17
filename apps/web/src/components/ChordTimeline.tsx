@@ -22,6 +22,99 @@ function blockInversionLabel(block: { chord: { rootPc: number; quality: string }
   return INVERSION_LABELS[index] ?? `转位 ${index}`;
 }
 
+function TimelineHeader() {
+  const store = useProjectStore();
+  const project = store.project;
+  const bar = barTicks(project.timeSignature);
+  const melodySolo = store.playing && (store.playScope === 'melody' || store.playScope === 'melody_chords');
+  const bumpVariant = () => {
+    const nextVariant = store.fillVariant + 1;
+    useProjectStore.setState({ fillVariant: nextVariant });
+    store.runFill({ presetId: store.fillPatternId, withBass: true, variant: nextVariant });
+  };
+  return (
+    <>
+      <div className="stage-head">
+        <div className="stage-title">
+          <span className="stage-kicker">Arrangement</span>
+          <h2>和弦时间轴</h2>
+        </div>
+        <div className="row tight stage-actions">
+          <button
+            className="primary icon-btn"
+            onClick={() => (store.playing ? store.stop() : store.play())}
+            data-tip="播放 / 停止整句（快捷键 Space）"
+          >
+            <Icon name={store.playing ? 'stop' : 'play'} size={14} />
+            {store.playing ? '停止' : '播放整句'}
+          </button>
+          <span className="chip mono accent" data-tip="当前写入槽位；点击时间轴空白小节可切换">
+            槽位 · 第 {Math.floor(store.activeSlotStart / bar) + 1} 小节
+          </span>
+          {melodySolo && <span className="chip accent" data-tip="正在单独试听旋律，和弦与低音已被临时静音">乐器独立试听中</span>}
+          <button
+            className="icon-btn"
+            onClick={() => store.addPhraseBars(1)}
+            disabled={project.phraseBars >= 32}
+            data-tip={project.phraseBars >= 32 ? '已达到最大 32 小节' : '在乐句末尾追加 1 小节（时间轴、旋律卷帘与情绪曲线同步扩展）'}
+          >
+            <Icon name="plus" size={13} />
+            增加小节
+          </button>
+          <button className="icon-btn" onClick={store.arrangeAll} data-tip="根据声部进行、转位与避让旋律规则，重新计算全部和弦块的排列">
+            自动排列
+          </button>
+        </div>
+      </div>
+      <div className="timeline-toolbar" role="group" aria-label="伴奏与低音控制">
+        <span className="toolbar-label">伴奏</span>
+        <select
+          aria-label="伴奏型"
+          data-tip="伴奏型：4 种柱式（长音/二分/四分/切分）或 4 种分解（上/下行/上下行/阿尔贝蒂）"
+          value={store.fillPatternId}
+          onChange={(event) => store.setFillPattern(event.target.value)}
+        >
+          {PATTERN_PRESETS.map((preset) => (
+            <option key={preset.id} value={preset.id}>{preset.name}</option>
+          ))}
+        </select>
+        <button
+          className="primary"
+          data-tip="按所选伴奏型为全部未锁定和弦块生成伴奏；若开启低音轨会同步生成低音，不改写旋律"
+          onClick={() => store.runFill({ presetId: store.fillPatternId, withBass: true, variant: store.fillVariant })}
+        >
+          一键填充伴奏
+        </button>
+        <button data-tip="换一个伴奏变体（确定性随机），立即重新填充" onClick={bumpVariant}>
+          换一个
+        </button>
+        <span className="toolbar-sep" />
+        <span className="toolbar-label">低音</span>
+        <label className="row tight small" data-tip="启用/关闭独立低音轨；低音会跟随转位与斜线低音">
+          <input type="checkbox" checked={project.bass.enabled} onChange={store.toggleBass} />
+          低音轨
+        </label>
+        <select
+          aria-label="低音预设"
+          data-tip="低音型：长根音 / 根-五交替 / 四分推进；自动跟随和弦实际低音（含转位）"
+          value={project.bass.presetId}
+          onChange={(event) => store.setBassPreset(event.target.value)}
+          style={{ opacity: project.bass.enabled ? 1 : 0.5 }}
+        >
+          {BASS_PRESETS.map((preset) => (
+            <option key={preset.id} value={preset.id}>{preset.name}</option>
+          ))}
+        </select>
+        <span className="toolbar-sep" />
+        <label className="row tight small" data-tip="开启后：含旋律的小节里和弦排列重心下移，并避免高于旋律或与旋律形成小二度长音碰撞">
+          <input type="checkbox" checked={project.chords.avoidMelody} onChange={store.toggleAvoidMelody} />
+          避让旋律
+        </label>
+      </div>
+    </>
+  );
+}
+
 export function ChordTimeline() {
   const store = useProjectStore();
   const project = store.project;
@@ -52,79 +145,22 @@ export function ChordTimeline() {
 
   const playheadLeft = `${(store.playheadTick / totalTicks) * 100}%`;
 
-  const melodySolo = store.playing && (store.playScope === 'melody' || store.playScope === 'melody_chords');
-
   return (
     <section className="panel timeline-panel">
-      <div className="stage-head">
-        <div className="stage-title">
-          <span className="stage-kicker">Arrangement</span>
-          <h2>和弦时间轴</h2>
-        </div>
-        <div className="row tight">
-          <button className="primary icon-btn" onClick={() => (store.playing ? store.stop() : store.play())} title="播放 / 停止整句（Space）">
-            <Icon name={store.playing ? 'stop' : 'play'} size={14} />
-            {store.playing ? '停止' : '播放整句'}
-          </button>
-          <span className={`chip mono${store.activeSlotStart >= 0 ? ' accent' : ''}`}>槽位 · 第 {Math.floor(store.activeSlotStart / bar) + 1} 小节</span>
-          {melodySolo && <span className="chip accent">仅旋律试听中</span>}
-          <div className="spacer" />
-          <span className="dim">伴奏型</span>
-          <select aria-label="伴奏型" value={store.fillPatternId} onChange={(event) => store.setFillPattern(event.target.value)}>
-            {PATTERN_PRESETS.map((preset) => (
-              <option key={preset.id} value={preset.id}>{preset.name}</option>
-            ))}
-          </select>
-          <button
-            className="primary"
-            onClick={() => store.runFill({ presetId: store.fillPatternId, withBass: true, variant: store.fillVariant })}
-          >
-            一键填充伴奏
-          </button>
-          <button
-            title="更换伴奏变体（确定性随机）"
-            onClick={() => {
-              const nextVariant = store.fillVariant + 1;
-              useProjectStore.setState({ fillVariant: nextVariant });
-              store.runFill({ presetId: store.fillPatternId, withBass: true, variant: nextVariant });
-            }}
-          >
-            换一个
-          </button>
-          <label className="row tight small" title="启用/关闭低音轨（跟随转位低音与斜线低音）">
-            <input type="checkbox" checked={project.bass.enabled} onChange={store.toggleBass} />
-            低音轨
-          </label>
-          <select
-            aria-label="低音预设"
-            title="低音型：跟随和弦实际低音（含转位）"
-            value={project.bass.presetId}
-            onChange={(event) => store.setBassPreset(event.target.value)}
-            style={{ opacity: project.bass.enabled ? 1 : 0.5 }}
-          >
-            {BASS_PRESETS.map((preset) => (
-              <option key={preset.id} value={preset.id}>{preset.name}</option>
-            ))}
-          </select>
-          <label className="row tight small" title="开启后和弦排列重心下移并避开旋律高音与半音碰撞">
-            <input type="checkbox" checked={project.chords.avoidMelody} onChange={store.toggleAvoidMelody} />
-            避让旋律
-          </label>
-          <button onClick={store.arrangeAll}>自动排列</button>
-        </div>
-      </div>
+      <TimelineHeader />
       <div className="timeline-scroll">
       <div className="timeline" data-testid="chord-timeline" style={{ minWidth: `${Math.max(640, bars * 112)}px` }}>
         {Array.from({ length: bars }, (_, index) => {
-          const tick = Math.floor(totalTicks / bars) * index;
-          const width = 100 / bars;
+          // 以真实小节长度排布槽位：拍号变化或旋律超出乐句时仍与和弦块对齐
+          const tick = index * bar;
           return (
             <button
               key={index}
               type="button"
               className={`timeline-slot${store.activeSlotStart === tick ? ' active' : ''}`}
               aria-label={`第 ${index + 1} 小节槽位`}
-              style={{ left: `${index * width}%`, width: `${width}%` }}
+              data-tip={`第 ${index + 1} 小节槽位 · 点击设为写入槽位`}
+              style={{ left: `${(tick / totalTicks) * 100}%`, width: `${(bar / totalTicks) * 100}%` }}
               onClick={() => store.setActiveSlot(tick)}
             >
               <span className="dim mono" style={{ position: 'absolute', left: 4, top: 3 }}>{index + 1}</span>
@@ -165,7 +201,7 @@ export function ChordTimeline() {
               <div className="block-actions">
                 <button
                   type="button"
-                  title="试听该块"
+                  data-tip="试听该和弦块的实际排列（含伴奏型）"
                   onClick={(event) => {
                     event.stopPropagation();
                     const pitches = [...new Set(block.notes.map((note) => note.pitch))].sort((a, b) => a - b);
@@ -176,7 +212,7 @@ export function ChordTimeline() {
                 </button>
                 <button
                   type="button"
-                  title={block.locked ? '解锁' : '锁定（重配/重排时保留）'}
+                  data-tip={block.locked ? '解锁该和弦块' : '锁定该和弦块：按曲线重配 / 为旋律配和弦时保持不变'}
                   onClick={(event) => {
                     event.stopPropagation();
                     store.toggleLock(block.id);
@@ -186,7 +222,7 @@ export function ChordTimeline() {
                 </button>
                 <button
                   type="button"
-                  title="删除块"
+                  data-tip="删除该和弦块（不删除旋律轨）"
                   onClick={(event) => {
                     event.stopPropagation();
                     store.deleteBlock(block.id);
@@ -202,7 +238,7 @@ export function ChordTimeline() {
       </div>
       </div>
       <div className="timeline-foot">
-        <span>点击空白小节选择写入槽位；点击和弦块查看检视器；拖拽下方曲线节点编辑目标；旋律卷帘支持点击增删音符。</span>
+        <span>点击空白小节选择写入槽位；点击和弦块查看检视器；「增加小节」追加乐句；下方曲线节点可拖拽编辑目标。</span>
         <span className="mono">{bars} 小节 · {Math.round(totalTicks / 960)} 拍</span>
       </div>
     </section>

@@ -11,6 +11,7 @@ import { Inspector } from './components/Inspector';
 import { RecommendPanel } from './components/RecommendPanel';
 import { ShareExportPanel } from './components/ShareExportPanel';
 import { Icon, type IconName } from './components/Icon';
+import { TooltipLayer } from './components/TooltipLayer';
 import { evaluateMelodyFit } from '@chordspec/core/melody';
 import { projectScopeTicks } from './store/model';
 import { barTicks } from '@chordspec/core/project';
@@ -211,6 +212,7 @@ export default function App() {
           {toast.text}
         </div>
       )}
+      <TooltipLayer />
     </div>
   );
 }

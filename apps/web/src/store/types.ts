@@ -53,6 +53,7 @@ export interface AppState {
   setTimeSignature: (sig: TimeSignature) => void;
   setTier: (tier: Tier) => void;
   setPhraseBars: (bars: number) => void;
+  addPhraseBars: (count?: number) => void;
   setActiveSlot: (tick: number) => void;
   selectBlock: (id: string | null) => void;
 

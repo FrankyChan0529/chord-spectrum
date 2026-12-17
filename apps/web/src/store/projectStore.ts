@@ -181,6 +181,17 @@ export const useProjectStore = create<AppState>((set, get) => ({
   },
   setPhraseBars: (bars) => get().commit((project) => ({ ...project, phraseBars: Math.min(32, Math.max(1, Math.round(bars || 4))) })),
 
+  addPhraseBars: (count = 1) => {
+    const project = get().project;
+    const nextBars = Math.min(32, project.phraseBars + Math.max(1, Math.round(count)));
+    if (nextBars === project.phraseBars) {
+      get().showToast('已达到最大 32 小节', 'error');
+      return;
+    }
+    get().commit((current) => ({ ...current, phraseBars: nextBars }));
+    get().showToast(`已增加 ${nextBars - project.phraseBars} 小节，当前共 ${nextBars} 小节`, 'success');
+  },
+
   setActiveSlot: (tick) => {
     const project = get().project;
     const block = chordBlockAt(project.blocks, tick) ?? project.blocks.find((item) => item.startTick === tick) ?? null;

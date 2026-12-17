@@ -90,21 +90,26 @@ export function MelodyRoll() {
           )}
         </span>
       </h2>
-      <div className="row">
-        <label className="row tight small">
+      <div className="toolbar-row" role="group" aria-label="旋律生成设置">
+        <span className="toolbar-label">生成设置</span>
+        <label className="row tight small" data-tip="启用或关闭旋律轨（影响播放与导出；不会删除已绘制音符）">
           <input type="checkbox" checked={project.melody.enabled} onChange={store.toggleMelodyEnabled} />
           启用旋律轨
         </label>
-        <select
-          aria-label="旋律预设"
-          value={config.presetId}
-          onChange={(event) => store.setGeneratorConfig({ presetId: event.target.value as MelodyPresetId })}
-        >
-          {(Object.keys(MELODY_PRESETS) as MelodyPresetId[]).map((id) => (
-            <option key={id} value={id}>{MELODY_PRESETS[id].name}</option>
-          ))}
-        </select>
-        <label className="small">
+        <label className="toolbar-field">
+          预设
+          <select
+            aria-label="旋律预设"
+            data-tip="旋律风格预设：控制节奏密度、跳进概率、最大音程与摇摆感"
+            value={config.presetId}
+            onChange={(event) => store.setGeneratorConfig({ presetId: event.target.value as MelodyPresetId })}
+          >
+            {(Object.keys(MELODY_PRESETS) as MelodyPresetId[]).map((id) => (
+              <option key={id} value={id}>{MELODY_PRESETS[id].name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="toolbar-field" data-tip="密度：每拍平均起音数量（0.40–2.00），越高音符越密、休止越少">
           密度 {config.density.toFixed(2)}
           <input
             type="range"
@@ -113,42 +118,53 @@ export function MelodyRoll() {
             step={0.05}
             value={config.density}
             onChange={(event) => store.setGeneratorConfig({ density: Number(event.target.value) })}
-            style={{ width: 70, verticalAlign: 'middle' }}
+            style={{ width: 64, verticalAlign: 'middle' }}
           />
         </label>
-        <select
-          aria-label="旋律音域"
-          title="生成旋律使用的音域"
-          value={rangeValue}
-          onChange={(event) => {
-            const found = RANGE_OPTIONS.find((option) => `${option.value[0]}-${option.value[1]}` === event.target.value);
-            if (found) store.setGeneratorConfig({ range: found.value });
-          }}
-        >
-          {RANGE_OPTIONS.map((option) => (
-            <option key={option.label} value={`${option.value[0]}-${option.value[1]}`}>{option.label}</option>
-          ))}
-        </select>
-        <select
-          aria-label="结尾"
-          value={config.ending}
-          onChange={(event) => store.setGeneratorConfig({ ending: event.target.value as 'closed' | 'open' | 'curve' })}
-        >
-          <option value="closed">闭合结尾</option>
-          <option value="open">开放结尾</option>
-          <option value="curve">随曲线</option>
-        </select>
-        <select
-          aria-label="生成曲线来源"
-          value={config.curvePresetId ?? ''}
-          onChange={(event) => store.setGeneratorConfig({ curvePresetId: event.target.value || null })}
-        >
-          <option value="">跟随当前情绪曲线</option>
-          {COLOR_TRAJECTORY_PRESETS.map((preset) => (
-            <option key={preset.id} value={preset.id}>{preset.name}</option>
-          ))}
-        </select>
-        <label className="row tight small">
+        <label className="toolbar-field">
+          音域
+          <select
+            aria-label="旋律音域"
+            data-tip="生成旋律使用的音域范围；手动绘制不受此限制"
+            value={rangeValue}
+            onChange={(event) => {
+              const found = RANGE_OPTIONS.find((option) => `${option.value[0]}-${option.value[1]}` === event.target.value);
+              if (found) store.setGeneratorConfig({ range: found.value });
+            }}
+          >
+            {RANGE_OPTIONS.map((option) => (
+              <option key={option.label} value={`${option.value[0]}-${option.value[1]}`}>{option.label}</option>
+            ))}
+          </select>
+        </label>
+        <label className="toolbar-field">
+          结尾
+          <select
+            aria-label="结尾"
+            data-tip="句末落音偏好：闭合（根音/三音）/ 开放（五音等）/ 随情绪曲线"
+            value={config.ending}
+            onChange={(event) => store.setGeneratorConfig({ ending: event.target.value as 'closed' | 'open' | 'curve' })}
+          >
+            <option value="closed">闭合结尾</option>
+            <option value="open">开放结尾</option>
+            <option value="curve">随曲线</option>
+          </select>
+        </label>
+        <label className="toolbar-field">
+          曲线
+          <select
+            aria-label="生成曲线来源"
+            data-tip="旋律走向参考的情绪曲线：可跟随当前项目情绪曲线，或指定色彩走向预设"
+            value={config.curvePresetId ?? ''}
+            onChange={(event) => store.setGeneratorConfig({ curvePresetId: event.target.value || null })}
+          >
+            <option value="">跟随当前情绪曲线</option>
+            {COLOR_TRAJECTORY_PRESETS.map((preset) => (
+              <option key={preset.id} value={preset.id}>{preset.name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="row tight small" data-tip="生成时保留你手动添加的锚点音符（音高、位置、时值与力度不变）">
           <input
             type="checkbox"
             checked={config.keepManual}
@@ -156,13 +172,14 @@ export function MelodyRoll() {
           />
           保留手动锚点
         </label>
-        <div className="spacer" />
+      </div>
+      <div className="toolbar-row" role="group" aria-label="旋律操作">
         <div className="solo-group" role="group" aria-label="旋律独立试听">
           <button
             className={`icon-btn${store.playing && store.playScope === 'melody' ? ' primary' : ''}`}
             onClick={() => store.playMelodyOnly(false)}
             disabled={project.melody.notes.length === 0}
-            title="仅播放旋律轨（静音和弦与低音）"
+            data-tip="仅播放旋律轨（临时静音和弦与低音，不修改项目静音设置）"
           >
             <Icon name="headphones" size={14} />
             试听旋律
@@ -171,26 +188,44 @@ export function MelodyRoll() {
             className={`icon-btn${store.playing && store.playScope === 'melody_chords' ? ' primary' : ''}`}
             onClick={() => store.playMelodyOnly(true)}
             disabled={project.melody.notes.length === 0}
-            title="播放旋律 + 和弦轻衬底（静音低音）"
+            data-tip="播放旋律 + 和弦轻衬底（临时静音低音）"
           >
             旋律+和弦
           </button>
           {store.playing && (store.playScope === 'melody' || store.playScope === 'melody_chords') && (
-            <button className="icon-btn ghost" onClick={store.stop} title="停止试听">
+            <button className="icon-btn ghost" onClick={store.stop} data-tip="停止试听（Esc）">
               <Icon name="stop" size={13} />
               停止
             </button>
           )}
         </div>
-        <button className="primary" onClick={() => store.generateMelodyAction()}>生成旋律</button>
-        <button onClick={store.generateAnotherMelody}>换一个</button>
-        <button onClick={store.clearGeneratedMelody}>清空生成</button>
-        <button onClick={store.runMelodyChords}>为旋律配和弦</button>
+        <button className="primary" onClick={() => store.generateMelodyAction()} data-tip="按当前预设、密度、音域与曲线来源生成一条旋律（同参数结果确定）">
+          生成旋律
+        </button>
+        <button onClick={store.generateAnotherMelody} data-tip="递增变体种子并重新生成，得到节奏与走向不同的一版旋律">
+          换一个
+        </button>
+        <button onClick={store.clearGeneratedMelody} data-tip="清除生成的旋律音，保留手动添加的锚点音符">
+          清空生成
+        </button>
+        <button onClick={store.runMelodyChords} data-tip="根据当前旋律搜索 Top 5 和弦进行方案；应用方案时旋律保持不变">
+          为旋律配和弦
+        </button>
+        <div className="spacer" />
+        <button
+          className="icon-btn"
+          onClick={() => store.addPhraseBars(1)}
+          disabled={project.phraseBars >= 32}
+          data-tip={project.phraseBars >= 32 ? '已达到最大 32 小节' : '在乐句末尾追加 1 小节（卷帘、时间轴与情绪曲线同步扩展）'}
+        >
+          <Icon name="plus" size={13} />
+          增加小节
+        </button>
       </div>
       <MelodySoloBanner />
       <MelodyRollGrid notes={project.melody.notes} roleById={roleById} totalTicks={totalTicks} bar={bar} rollWidth={rollWidth} onClick={handleSvgClick} />
       <div className="row small">
-        <span className="dim">
+        <span className="dim" data-tip="点击空格添加 1/8 音符，点击已有音符删除；红色描边为冲突音、橙色需注意、金色为色彩音；可横向滚动">
           在卷帘中点击空格添加 1/8 音符（手动锚点），点击已有音符删除；共 {totalBars} 小节，超出乐句长度时可横向滚动查看更长旋律。
         </span>
         {(['chordTone', 'colorTone', 'passingOrNeighbor', 'tensionPassing', 'caution', 'clash', 'unharmonized'] as MelodyRole[]).map((role) => (
