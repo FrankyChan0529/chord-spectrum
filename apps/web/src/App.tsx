@@ -4,6 +4,7 @@ import { useUiStore } from './store/uiStore';
 import { TopBar } from './components/TopBar';
 import { RecognitionPanel } from './components/RecognitionPanel';
 import { ChordLibrary } from './components/ChordLibrary';
+import { MixPanel } from './components/MixPanel';
 import { ChordTimeline } from './components/ChordTimeline';
 import { CurveEditor } from './components/CurveEditor';
 import { MelodyRoll } from './components/MelodyRoll';
@@ -71,9 +72,10 @@ export default function App() {
   const bar = barTicks(project.timeSignature);
   const scope = storeScopeLabel(playScope);
 
-  const plugins: { id: 'recognize' | 'library'; label: string; icon: IconName; hint: string }[] = [
+  const plugins: { id: 'recognize' | 'library' | 'mix'; label: string; icon: IconName; hint: string }[] = [
     { id: 'recognize', label: '识别', icon: 'piano', hint: '选音识别' },
     { id: 'library', label: '和弦库', icon: 'library', hint: '和弦库' },
+    { id: 'mix', label: '音色', icon: 'sliders', hint: '音色与音量' },
   ];
   const dockTabs: { id: 'curve' | 'melody' | 'recommend'; label: string; icon: IconName; badge?: string }[] = [
     { id: 'curve', label: '情绪曲线', icon: 'curve' },
@@ -118,13 +120,15 @@ export default function App() {
         {!ui.leftCollapsed && (
           <aside className="left-dock" aria-label="插件面板">
             <div className="dock-caption">
-              <span>插件 · {ui.leftPlugin === 'recognize' ? '选音识别' : '和弦库'}</span>
-              <button className="icon-btn tiny" onClick={ui.toggleLeft} title="收起插件面板">
+              <span>插件 · {ui.leftPlugin === 'recognize' ? '选音识别' : ui.leftPlugin === 'library' ? '和弦库' : '音色与音量'}</span>
+              <button className="icon-btn tiny" onClick={ui.toggleLeft} data-tip="收起插件面板">
                 <Icon name="chevronLeft" size={14} />
               </button>
             </div>
             <div className="panel-scroll">
-              {ui.leftPlugin === 'recognize' ? <RecognitionPanel /> : <ChordLibrary />}
+              {ui.leftPlugin === 'recognize' && <RecognitionPanel />}
+              {ui.leftPlugin === 'library' && <ChordLibrary />}
+              {ui.leftPlugin === 'mix' && <MixPanel />}
             </div>
           </aside>
         )}

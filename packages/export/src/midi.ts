@@ -32,6 +32,8 @@ const GM_PROGRAM: Readonly<Record<string, number>> = {
   glass_bell: 14,
   finger_bass: 33,
   synth_bass: 38,
+  electric_bass_round: 33,
+  upright_bass_synth: 32,
 };
 
 export function gmProgram(instrumentId: string): number {

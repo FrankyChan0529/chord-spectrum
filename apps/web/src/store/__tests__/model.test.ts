@@ -10,6 +10,7 @@ import {
   melodySoloPreviewProject,
   inversionFromChord,
   trackEndTick,
+  patchTrackMix,
 } from '../model';
 import { barTicks } from '@chordspec/core/project';
 import { createChord } from '@chordspec/core/theory';
@@ -107,5 +108,21 @@ describe('web 工作台模型辅助', () => {
     expect(project.emotion.target.presetId).toBe('bright_calm');
     expect(project.emotion.target.valence.points).toHaveLength(5);
     expect(project.emotion.target.tension.points).toHaveLength(5);
+  });
+
+  it('音轨音色/音量/静音修改：仅影响目标轨并限制音量范围', () => {
+    const project = createStarterProject();
+    const originalInstrument = project.melody.instrumentId;
+    const originalGain = project.melody.gainDb;
+    const changed = patchTrackMix(project, 'melody', { instrumentId: 'warm_pad', gainDb: -12, muted: true });
+    expect(changed.melody.instrumentId).toBe('warm_pad');
+    expect(changed.melody.gainDb).toBe(-12);
+    expect(changed.melody.muted).toBe(true);
+    expect(changed.chords.instrumentId).toBe(project.chords.instrumentId);
+    expect(changed.bass.gainDb).toBe(project.bass.gainDb);
+    expect(project.melody.instrumentId).toBe(originalInstrument);
+    expect(project.melody.gainDb).toBe(originalGain);
+    expect(patchTrackMix(project, 'chords', { gainDb: 99 }).chords.gainDb).toBe(6);
+    expect(patchTrackMix(project, 'bass', { gainDb: -99 }).bass.gainDb).toBe(-24);
   });
 });

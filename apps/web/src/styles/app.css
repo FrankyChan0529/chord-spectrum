@@ -1416,3 +1416,47 @@ input[type='range'] {
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
+/* ===== Mix / instrument panel ===== */
+.mix-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mix-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mix-card.muted {
+  opacity: 0.68;
+}
+.mix-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+.mix-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+.mix-volume {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.mix-volume input[type='range'] {
+  flex: 1;
+  min-width: 60px;
+}
+.mix-volume > span {
+  white-space: nowrap;
+}
+

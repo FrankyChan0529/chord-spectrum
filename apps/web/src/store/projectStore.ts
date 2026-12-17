@@ -36,6 +36,7 @@ import {
   inversionFromChord,
   melodySoloPreviewProject,
   patchBlock,
+  patchTrackMix,
   persistProject,
   projectScopeTicks,
   removeBlock,
@@ -333,6 +334,16 @@ export const useProjectStore = create<AppState>((set, get) => ({
   },
 
   setFillPattern: (presetId) => set({ fillPatternId: presetId }),
+
+  setTrackInstrument: (role, instrumentId) => get().commit((project) => patchTrackMix(project, role, { instrumentId })),
+
+  setTrackGain: (role, gainDb) => get().commit((project) => patchTrackMix(project, role, { gainDb })),
+
+  toggleTrackMuted: (role) => {
+    const project = get().project;
+    const current = role === 'chords' ? project.chords.muted : role === 'melody' ? project.melody.muted : project.bass.muted;
+    get().commit(() => patchTrackMix(project, role, { muted: !current }));
+  },
 
   applyCurvePreset: (presetId) => {
     const next = applyTargetPreset(get().project, presetId);

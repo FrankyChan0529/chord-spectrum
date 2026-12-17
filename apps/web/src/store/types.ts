@@ -72,6 +72,9 @@ export interface AppState {
   setBassPreset: (presetId: string) => void;
   toggleAvoidMelody: () => void;
   setFillPattern: (presetId: string) => void;
+  setTrackInstrument: (role: 'chords' | 'melody' | 'bass', instrumentId: string) => void;
+  setTrackGain: (role: 'chords' | 'melody' | 'bass', gainDb: number) => void;
+  toggleTrackMuted: (role: 'chords' | 'melody' | 'bass') => void;
 
   applyCurvePreset: (presetId: string) => void;
   setTargetCurves: (valence: { tick: number; value: number }[], tension: { tick: number; value: number }[]) => void;

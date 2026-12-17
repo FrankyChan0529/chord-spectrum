@@ -182,6 +182,23 @@ export function keyFromSelection(tonicName: string, mode: Parameters<typeof crea
   }
 }
 
+export type MixTrackRole = 'chords' | 'melody' | 'bass';
+
+export interface TrackMixPatch {
+  instrumentId?: string;
+  gainDb?: number;
+  muted?: boolean;
+}
+
+/** 更新指定音轨的音色/音量/静音设置（不修改其他轨与音符）。 */
+export function patchTrackMix(project: Project, role: MixTrackRole, patch: TrackMixPatch): Project {
+  const normalized: TrackMixPatch = { ...patch };
+  if (normalized.gainDb !== undefined) normalized.gainDb = Math.min(6, Math.max(-24, Math.round(normalized.gainDb)));
+  if (role === 'chords') return { ...project, chords: { ...project.chords, ...normalized } };
+  if (role === 'melody') return { ...project, melody: { ...project.melody, ...normalized } };
+  return { ...project, bass: { ...project.bass, ...normalized } };
+}
+
 export function trackEndTick(project: Project): number {
   return Math.max(project.phraseBars * barTicks(project.timeSignature), projectTotalTicks(project));
 }

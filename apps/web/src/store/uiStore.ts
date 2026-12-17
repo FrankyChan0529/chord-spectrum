@@ -3,7 +3,7 @@
  */
 import { create } from 'zustand';
 
-export type LeftPlugin = 'recognize' | 'library';
+export type LeftPlugin = 'recognize' | 'library' | 'mix';
 export type DockTab = 'curve' | 'melody' | 'recommend';
 export type RightDrawerTab = 'inspector' | 'export';
 

@@ -42,6 +42,8 @@ export const INSTRUMENT_PROFILES: Readonly<Record<string, InstrumentProfile>> = 
   glass_bell: { ...BASE, id: 'glass_bell', name: '清亮铃音', engine: 'synth', fallbackId: 'glass_bell', harmonics: [1, 0.4, 0.25, 0.1], attack: 0.002, decay: 0.35, sustain: 0.2, release: 0.4, colorBias: { v: 3, t: -2 } },
   finger_bass: { ...BASE, id: 'finger_bass', name: '指弹贝斯', engine: 'sample', fallbackId: 'synth_bass', harmonics: [1, 0.4, 0.15], attack: 0.01, decay: 0.2, sustain: 0.5, release: 0.1, gain: 0.3, colorBias: { v: 0, t: 0 } },
   synth_bass: { ...BASE, id: 'synth_bass', name: '合成贝斯', engine: 'synth', fallbackId: 'synth_bass', harmonics: [1, 0.45, 0.2], attack: 0.008, decay: 0.18, sustain: 0.55, release: 0.08, gain: 0.3, colorBias: { v: 0, t: 1 } },
+  electric_bass_round: { ...BASE, id: 'electric_bass_round', name: '电贝斯（圆润）', engine: 'synth', fallbackId: 'electric_bass_round', harmonics: [1, 0.5, 0.22, 0.08], attack: 0.007, decay: 0.16, sustain: 0.55, release: 0.09, gain: 0.3, colorBias: { v: 0, t: 1 } },
+  upright_bass_synth: { ...BASE, id: 'upright_bass_synth', name: '低音提琴（合成）', engine: 'synth', fallbackId: 'upright_bass_synth', harmonics: [1, 0.34, 0.14, 0.05], attack: 0.016, decay: 0.22, sustain: 0.48, release: 0.12, gain: 0.32, colorBias: { v: -1, t: 0 } },
 };
 
 export const DEFAULT_CHORD_INSTRUMENT = 'acoustic_grand_lite';
