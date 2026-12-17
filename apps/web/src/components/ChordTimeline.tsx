@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import { barTicks, projectTotalTicks } from '@chordspec/core/project';
 import { analyzeChord, formatChordSymbol, pcOf, qualityById } from '@chordspec/core/theory';
 import { scoreChord } from '@chordspec/core/emotion';
 import { BASS_PRESETS, PATTERN_PRESETS } from '@chordspec/core/patterns';
+import { buildTemplateChords, templatesForMode, type ChordTemplateDef } from '@chordspec/core/recommend';
 import { Icon } from './Icon';
 
 const INVERSION_LABELS = ['原位', '第一转位', '第二转位', '第三转位'];
@@ -20,6 +21,88 @@ function blockInversionLabel(block: { chord: { rootPc: number; quality: string }
   }
   if (index <= 0) return '';
   return INVERSION_LABELS[index] ?? `转位 ${index}`;
+}
+
+/** 常用和弦模板选择器：和弦区为空时直接套用；已有和弦时先弹出替换提示。 */
+function ChordTemplateBar() {
+  const store = useProjectStore();
+  const project = store.project;
+  const templates = useMemo(() => templatesForMode(project.key.mode), [project.key.mode]);
+  const [templateId, setTemplateId] = useState('');
+  const [pending, setPending] = useState<ChordTemplateDef | null>(null);
+  const activeTemplate = templates.find((item) => item.id === templateId) ?? templates[0];
+  const preview = useMemo(
+    () => (activeTemplate ? buildTemplateChords(activeTemplate, project.key).map((item) => formatChordSymbol(item.chord)) : []),
+    [activeTemplate, project.key],
+  );
+  const pendingPreview = useMemo(
+    () => (pending ? buildTemplateChords(pending, project.key).map((item) => formatChordSymbol(item.chord)) : []),
+    [pending, project.key],
+  );
+  const requestApply = (template: ChordTemplateDef) => {
+    if (project.blocks.length > 0) {
+      setPending(template);
+      return;
+    }
+    store.applyChordTemplate(template);
+  };
+  const confirmReplace = () => {
+    if (!pending) return;
+    store.applyChordTemplate(pending);
+    setPending(null);
+  };
+  if (!activeTemplate) return null;
+  return (
+    <>
+      <div className="timeline-toolbar template-toolbar" role="group" aria-label="和弦模板">
+        <span className="toolbar-label">模板</span>
+        <select
+          aria-label="和弦模板"
+          data-testid="chord-template-select"
+          data-tip="常用和弦进行模板（卡农、流行 4536251 等，长度 4/8/16 小节）；按当前调性自动移调，下拉选择后点击「套用模板」"
+          value={activeTemplate.id}
+          onChange={(event) => setTemplateId(event.target.value)}
+        >
+          {templates.map((template) => (
+            <option key={template.id} value={template.id}>{template.name}</option>
+          ))}
+        </select>
+        <button
+          className="primary"
+          data-testid="apply-chord-template"
+          data-tip={project.blocks.length > 0 ? `当前已有 ${project.blocks.length} 个和弦：套用会先弹出替换确认` : '和弦区为空：直接写入模板和弦并自动排列、填充伴奏'}
+          onClick={() => requestApply(activeTemplate)}
+        >
+          套用模板
+        </button>
+        <span className="dim template-preview" data-tip={`${activeTemplate.description}：${preview.join(' – ')}`}>
+          {activeTemplate.description} · {activeTemplate.bars} 小节 · {preview.join(' – ')}
+        </span>
+      </div>
+      {pending && (
+        <div className="modal-backdrop" role="presentation" onClick={() => setPending(null)}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="template-dialog-title"
+            data-testid="template-confirm-dialog"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h3 id="template-dialog-title">替换当前和弦？</h3>
+            <p>
+              当前和弦区已有 <b>{project.blocks.length}</b> 个和弦。套用「{pending.name}」（{pending.bars} 小节 · {pending.events.length} 个和弦）将替换全部现有和弦；旋律轨、音色与音量设置保持不变，可用撤销恢复。
+            </p>
+            <div className="modal-preview">{pendingPreview.join(' – ')}</div>
+            <div className="modal-actions">
+              <button data-testid="template-confirm-cancel" onClick={() => setPending(null)}>取消</button>
+              <button className="primary" data-testid="template-confirm-replace" onClick={confirmReplace}>替换并套用</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
 }
 
 function TimelineHeader() {
@@ -66,6 +149,7 @@ function TimelineHeader() {
           </button>
         </div>
       </div>
+      <ChordTemplateBar />
       <div className="timeline-toolbar" role="group" aria-label="伴奏与低音控制">
         <span className="toolbar-label">伴奏</span>
         <select

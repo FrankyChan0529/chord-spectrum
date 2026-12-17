@@ -39,6 +39,17 @@ export {
   type RankRootQualitiesInput,
 } from './root-qualities';
 export {
+  CHORD_TEMPLATES,
+  templateFamilyOfMode,
+  templatesForMode,
+  buildTemplateChords,
+  templateChordSymbols,
+  type ChordTemplateEvent,
+  type ChordTemplateFamily,
+  type ChordTemplateDef,
+  type BuiltTemplateChord,
+} from './chord-templates';
+export {
   recommendOpeningChords,
   recommendNextChords,
   type Recommendation,

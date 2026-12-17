@@ -8,7 +8,7 @@ import type {
 } from '@chordspec/core/project';
 import type { ChordSymbol } from '@chordspec/core/theory';
 import type { RecognitionCandidate, RecognitionResult } from '@chordspec/core/recognition';
-import type { PlanResult, Recommendation } from '@chordspec/core/recommend';
+import type { ChordTemplateDef, PlanResult, Recommendation } from '@chordspec/core/recommend';
 
 export type RecMode = 'none' | 'opening' | 'next' | 'reharmonize' | 'melodyChords';
 export type PlayScope = 'full' | 'melody' | 'melody_chords' | null;
@@ -66,6 +66,7 @@ export interface AppState {
 
   addChordToActiveSlot: (chord: ChordSymbol, inversion?: number | 'auto') => void;
   addChordToQuickSlot: (chord: ChordSymbol, inversion?: number | 'auto') => void;
+  applyChordTemplate: (template: ChordTemplateDef) => void;
   applyChordAtSlot: (startTick: number, durationTicks: number, chord: ChordSymbol, blockId?: string) => string | null;
   deleteBlock: (id: string) => void;
   toggleLock: (id: string) => void;

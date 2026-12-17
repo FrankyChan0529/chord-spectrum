@@ -26,6 +26,7 @@ import { WebAudioEngine } from '@chordspec/audio';
 import type { AppState, ToastMessage } from './types';
 import {
   applyChordAtTick,
+  applyChordTemplate as applyChordTemplateModel,
   applyTargetPreset,
   clearGeneratedNotes,
   createBlankProject,
@@ -252,6 +253,20 @@ export const useProjectStore = create<AppState>((set, get) => ({
     get().commit(() => result.project);
     set({ selectedBlockId: result.blockId, activeSlotStart: firstEmptyBar(result.project), slotPinned: false });
     get().showToast(`已写入 ${formatChordSymbol(chord)} 到第 ${Math.floor(start / duration) + 1} 小节`, 'success');
+  },
+
+  applyChordTemplate: (template) => {
+    const before = get().project;
+    const replaced = before.blocks.length;
+    const next = applyChordTemplateModel(before, template);
+    get().commit(() => next);
+    set({ selectedBlockId: null, activeSlotStart: 0, slotPinned: false, lastAppliedPlanSnapshot: null });
+    get().showToast(
+      replaced > 0
+        ? `已用模板「${template.name}」替换 ${replaced} 个和弦（共 ${template.bars} 小节）`
+        : `已套用模板「${template.name}」（共 ${template.bars} 小节）`,
+      'success',
+    );
   },
 
   addChordToQuickSlot: (chord: ChordSymbol, inversion: number | 'auto' = 'auto') => {

@@ -15,9 +15,11 @@ import {
   paintMelodyCells,
   melodyCellOccupied,
   resizeMelodyNote,
+  applyChordTemplate,
 } from '../model';
 import { barTicks } from '@chordspec/core/project';
 import { createChord } from '@chordspec/core/theory';
+import { CHORD_TEMPLATES } from '@chordspec/core/recommend';
 import { evaluateMelodyFit } from '@chordspec/core/melody';
 
 describe('web 工作台模型辅助', () => {
@@ -32,6 +34,33 @@ describe('web 工作台模型辅助', () => {
     expect(project.melody.notes.length).toBeGreaterThan(4);
     const fit = evaluateMelodyFit(project, { startTick: 0, endTick: projectScopeTicks(project) });
     expect(fit.fit).toBeGreaterThanOrEqual(55);
+  });
+
+  it('套用和弦模板：空和弦区直接写入，非空替换全部和弦并保留旋律与音色', () => {
+    const blank = createBlankProject();
+    const canon = CHORD_TEMPLATES.find((template) => template.id === 'canon_8');
+    expect(canon).toBeDefined();
+    const applied = applyChordTemplate(blank, canon!);
+    expect(applied.blocks).toHaveLength(8);
+    expect(applied.phraseBars).toBe(8);
+    expect(applied.blocks.every((block) => block.durationTicks === barTicks(applied.timeSignature))).toBe(true);
+    expect(applied.blocks.every((block) => block.notes.length > 0)).toBe(true);
+    expect(applied.blocks.map((block) => `${block.chord.rootName}${block.chord.quality}`)).toEqual([
+      'Cmaj', 'Gmaj', 'Amin', 'Emin', 'Fmaj', 'Cmaj', 'Fmaj', 'Gmaj',
+    ]);
+
+    const starter = createStarterProject();
+    const melodyBefore = starter.melody.notes;
+    const instrumentBefore = starter.chords.instrumentId;
+    const pop = CHORD_TEMPLATES.find((template) => template.id === 'pop_4536251_8');
+    const replaced = applyChordTemplate(starter, pop!);
+    expect(replaced.blocks).toHaveLength(8);
+    expect(replaced.blocks[0]?.chord.rootName).toBe('F');
+    expect(replaced.blocks[1]?.chord.rootName).toBe('G');
+    expect(replaced.melody.notes).toEqual(melodyBefore);
+    expect(replaced.chords.instrumentId).toBe(instrumentBefore);
+    expect(replaced.bass.enabled).toBe(true);
+    expect(replaced.bass.notes.length).toBeGreaterThan(0);
   });
 
   it('拖动写旋律：批量添加 1/8 音符、跳过已占用网格并保持单声部', () => {

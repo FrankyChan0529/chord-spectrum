@@ -15,6 +15,7 @@ import {
 } from '@chordspec/core/project';
 import { createChord, createKey, qualityById, type ChordSymbol } from '@chordspec/core/theory';
 import { getColorPreset, presetToTarget } from '@chordspec/core/emotion';
+import { buildTemplateChords, type ChordTemplateDef } from '@chordspec/core/recommend';
 import { arrangeProject, fillAccompaniment } from '@chordspec/core/patterns';
 import { generateMelody } from '@chordspec/core/melody';
 
@@ -131,6 +132,26 @@ export function inversionFromChord(chord: ChordSymbol): number | 'auto' {
   const ordered = [...qualityById(chord.quality).tones].sort((a, b) => a.semitones - b.semitones);
   const index = ordered.findIndex((tone) => (chord.rootPc + tone.semitones) % 12 === chord.bassPc);
   return index > 0 ? index : 'auto';
+}
+
+/** 套用和弦进行模板：替换全部和弦块（不改旋律），按模板长度扩展乐句，并重新排列/填充伴奏与低音。 */
+export function applyChordTemplate(project: Project, template: ChordTemplateDef): Project {
+  const built = buildTemplateChords(template, project.key);
+  const bar = barTicks(project.timeSignature);
+  let cursor = 0;
+  const blocks = built.map((entry) => {
+    const durationTicks = entry.durationBars * bar;
+    const block = createBlock({ startTick: cursor, durationTicks, chord: entry.chord });
+    cursor += durationTicks;
+    return block;
+  });
+  const templateBars = Math.max(1, built.reduce((sum, entry) => sum + entry.durationBars, 0));
+  const next: Project = {
+    ...project,
+    phraseBars: Math.min(32, Math.max(project.phraseBars, templateBars)),
+    blocks,
+  };
+  return fillAccompaniment(next, { includeBass: next.bass.enabled });
 }
 
 /** 删除和弦块。 */
