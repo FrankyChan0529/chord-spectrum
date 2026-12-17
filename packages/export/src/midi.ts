@@ -36,8 +36,19 @@ const GM_PROGRAM: Readonly<Record<string, number>> = {
   upright_bass_synth: 32,
 };
 
+/** 采样音色在当前版本无采样包，实际发声回退到对应合成音色；MIDI 导出需与其保持一致。 */
+const EFFECTIVE_FALLBACK: Readonly<Record<string, string>> = {
+  acoustic_grand_lite: 'electric_piano',
+  acoustic_grand_hq: 'electric_piano',
+  felt_piano: 'electric_piano',
+  nylon_guitar: 'electric_piano',
+  string_ensemble: 'warm_pad',
+  finger_bass: 'synth_bass',
+};
+
 export function gmProgram(instrumentId: string): number {
-  return GM_PROGRAM[instrumentId] ?? 0;
+  const resolved = EFFECTIVE_FALLBACK[instrumentId] ?? instrumentId;
+  return GM_PROGRAM[resolved] ?? GM_PROGRAM[instrumentId] ?? 0;
 }
 
 function vlq(value: number): number[] {
@@ -95,11 +106,12 @@ function collectRangeNotes(notes: readonly NoteEvent[], startTick: number, endTi
     });
 }
 
-function buildNoteTrack(track: NamedTrack): number[] {
+function buildNoteTrack(track: NamedTrack, channel: number): number[] {
+  const ch = Math.max(0, Math.min(15, channel));
   const events: number[][] = [];
   const name = metaText(0x03, track.name);
   events.push([0, ...name]);
-  if (track.program !== undefined) events.push([0, 0xc0, track.program & 0x7f]);
+  if (track.program !== undefined) events.push([0, 0xc0 | ch, track.program & 0x7f]);
   for (const marker of track.markers ?? []) {
     events.push([...vlq(marker.tick), ...metaText(0x06, marker.text)]);
   }
@@ -109,8 +121,8 @@ function buildNoteTrack(track: NamedTrack): number[] {
     const end = start + Math.max(1, Math.round(note.durationTicks));
     const pitch = Math.max(0, Math.min(127, note.pitch));
     const velocity = Math.max(1, Math.min(127, note.velocity));
-    raw.push({ tick: start, order: 1, data: [0x90, pitch, velocity] });
-    raw.push({ tick: end, order: 0, data: [0x80, pitch, 0] });
+    raw.push({ tick: start, order: 1, data: [0x90 | ch, pitch, velocity] });
+    raw.push({ tick: end, order: 0, data: [0x80 | ch, pitch, 0] });
   }
   raw.sort((a, b) => a.tick - b.tick || a.order - b.order || (a.data[1] ?? 0) - (b.data[1] ?? 0));
   let last = 0;
@@ -151,9 +163,10 @@ export function writeMidi(project: Project, options: MidiExportOptions = {}): Ui
     startTick,
     rangeEnd,
   ).map((note) => ({ ...note, startTick: scaleTick(note.startTick, factor), durationTicks: scaleTick(note.durationTicks, factor) }));
+  // 每条轨道使用独立 MIDI 通道（0/1/2），避免多个 Program Change 在同一通道互相覆盖导致导出音色错误
   const tracks: number[][] = [
     conductor,
-    buildNoteTrack({ name: 'Chords', program: gmProgram(project.chords.instrumentId), notes: chordNotes }),
+    buildNoteTrack({ name: 'Chords', program: gmProgram(project.chords.instrumentId), notes: chordNotes }, 0),
   ];
 
   if (project.bass.enabled && project.bass.notes.length > 0) {
@@ -162,7 +175,7 @@ export function writeMidi(project: Project, options: MidiExportOptions = {}): Ui
       startTick: scaleTick(note.startTick, factor),
       durationTicks: scaleTick(note.durationTicks, factor),
     }));
-    tracks.push(buildNoteTrack({ name: 'Bass', program: gmProgram(project.bass.instrumentId), notes: bassNotes }));
+    tracks.push(buildNoteTrack({ name: 'Bass', program: gmProgram(project.bass.instrumentId), notes: bassNotes }, 1));
   }
   if (project.melody.enabled && project.melody.notes.length > 0) {
     const melodyNotes = collectRangeNotes(normalizeSingleVoice(project.melody.notes), startTick, rangeEnd).map((note) => ({
@@ -170,7 +183,7 @@ export function writeMidi(project: Project, options: MidiExportOptions = {}): Ui
       startTick: scaleTick(note.startTick, factor),
       durationTicks: scaleTick(note.durationTicks, factor),
     }));
-    tracks.push(buildNoteTrack({ name: 'Melody', program: gmProgram(project.melody.instrumentId), notes: melodyNotes }));
+    tracks.push(buildNoteTrack({ name: 'Melody', program: gmProgram(project.melody.instrumentId), notes: melodyNotes }, 2));
   }
 
   const header = [...ascii('MThd'), ...u32(6), ...u16(1), ...u16(tracks.length), ...u16(ppq)];

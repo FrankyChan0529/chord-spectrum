@@ -101,11 +101,13 @@ function synthesizeInto(
   const total = Math.min(left.length, Math.round(startSec * sampleRate) + noteSamples + releaseSamples);
   const startIndex = Math.max(0, Math.round(startSec * sampleRate));
   const velocityGain = (velocity / 127) * 0.7 + 0.3;
-  const baseGain = dbToGain(gainDb) * profile.gain * velocityGain * 0.5;
+  // 与实时引擎一致：峰值 = dB 增益 × 音色增益 × 力度增益 × 0.6，再乘以主输出 0.85
+  const baseGain = dbToGain(gainDb) * profile.gain * velocityGain * 0.6 * 0.85;
   const panAngle = ((clamp(pan, -1, 1) + 1) * Math.PI) / 4;
   const gainL = Math.cos(panAngle) * baseGain;
   const gainR = Math.sin(panAngle) * baseGain;
   const twoPiF = (2 * Math.PI * freq) / sampleRate;
+  const harmonics = profile.harmonics.slice(0, 4);
   for (let index = startIndex; index < total; index += 1) {
     const offset = index - startIndex;
     let env: number;
@@ -116,12 +118,21 @@ function synthesizeInto(
     } else env = profile.sustain;
     if (offset >= noteSamples) {
       const releasePos = (offset - noteSamples) / releaseSamples;
-      env *= Math.max(0, 1 - releasePos);
+      if (releasePos >= 1) continue;
+      // 与实时引擎 exponentialRampToValueAtTime 一致：指数衰减到 0.0001
+      env *= 0.0001 ** releasePos;
     }
     if (env <= 0.0001) continue;
+    // 实时引擎基频使用 triangle 振荡器（奇次谐波按 1/k² 衰减），其余泛音为 sine；
+    // 离线渲染按同一波形合成，保证导出的 WAV 与试听音色一致。
+    const cycles = (freq * offset) / sampleRate;
+    const phase = cycles - Math.floor(cycles);
     let sample = 0;
-    for (let h = 0; h < profile.harmonics.length; h += 1) {
-      const amp = profile.harmonics[h] ?? 0;
+    const fundamental = harmonics[0] ?? 0;
+    const triangle = phase < 0.25 ? phase * 4 : phase < 0.75 ? 2 - phase * 4 : phase * 4 - 4;
+    sample += fundamental * triangle;
+    for (let h = 1; h < harmonics.length; h += 1) {
+      const amp = harmonics[h] ?? 0;
       const harmonic = h + 1;
       if (freq * harmonic > sampleRate * 0.45) continue;
       sample += amp * Math.sin(twoPiF * harmonic * offset);

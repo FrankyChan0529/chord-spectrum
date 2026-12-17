@@ -13,6 +13,7 @@ import {
   resolveContentRange,
   serializeProject,
   writeMidi,
+  gmProgram,
 } from '../index';
 import { fillAccompaniment } from '@chordspec/core/patterns';
 import { createBlock, defaultProject, type Project } from '@chordspec/core/project';
@@ -64,6 +65,29 @@ describe('MIDI 导出', () => {
     const text = new TextDecoder('latin1').decode(bytes);
     expect(text).not.toContain('Melody');
     expect(text).not.toContain('Bass');
+  });
+
+  it('每条轨道独立 MIDI 通道与 Program Change，音色与实时/离线回退一致', () => {
+    const project = sampleProject();
+    project.bass.instrumentId = 'electric_bass_round';
+    project.melody.instrumentId = 'glass_bell';
+    const bytes = writeMidi(project, { ppq: 480 });
+    const has = (pattern: number[]) => {
+      for (let i = 0; i <= bytes.length - pattern.length; i += 1) {
+        if (pattern.every((value, offset) => bytes[i + offset] === value)) return true;
+      }
+      return false;
+    };
+    expect(has([0xc0, gmProgram(project.chords.instrumentId)])).toBe(true);
+    expect(has([0xc1, 33])).toBe(true);
+    expect(has([0xc2, 14])).toBe(true);
+    // 采样音色（无采样包）与回退合成音色导出相同的 GM 音色
+    expect(gmProgram('acoustic_grand_lite')).toBe(gmProgram('electric_piano'));
+    expect(gmProgram('acoustic_grand_lite')).toBe(4);
+    expect(gmProgram('felt_piano')).toBe(4);
+    expect(gmProgram('string_ensemble')).toBe(gmProgram('warm_pad'));
+    expect(gmProgram('finger_bass')).toBe(gmProgram('synth_bass'));
+    expect(gmProgram('glass_bell')).toBe(14);
   });
 
   it('范围内的音符被裁剪并平移到 tick 0', () => {

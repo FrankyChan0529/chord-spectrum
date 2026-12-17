@@ -51,6 +51,24 @@ describe('audio 音色与离线渲染', () => {
     expect(mutedRender.peak).toBe(0);
   });
 
+  it('离线渲染遵循音色选择与音量增益，采样回退与回退合成音色一致', () => {
+    const base = tinyProject();
+    const withChords = (patch: Partial<Project['chords']>) => ({ ...base, chords: { ...base.chords, ...patch } });
+    const organ = renderOffline(withChords({ instrumentId: 'organ' }), { sampleRate: 16000, tracks: ['chords'] });
+    const glass = renderOffline(withChords({ instrumentId: 'glass_bell' }), { sampleRate: 16000, tracks: ['chords'] });
+    const sample = Array.from(organ.channels[0].slice(0, 3000));
+    expect(sample.some((value) => Math.abs(value) > 0.001)).toBe(true);
+    expect(sample).not.toEqual(Array.from(glass.channels[0].slice(0, 3000)));
+    // 采样音色与回退合成音色输出完全一致
+    const lite = renderOffline(withChords({ instrumentId: 'acoustic_grand_lite' }), { sampleRate: 16000, tracks: ['chords'] });
+    const ep = renderOffline(withChords({ instrumentId: 'electric_piano' }), { sampleRate: 16000, tracks: ['chords'] });
+    expect(Array.from(lite.channels[0].slice(0, 3000))).toEqual(Array.from(ep.channels[0].slice(0, 3000)));
+    // 音量为 0 dB 的峰值高于 -18 dB
+    const quiet = renderOffline(withChords({ gainDb: -18 }), { sampleRate: 16000, tracks: ['chords'] });
+    const normal = renderOffline(withChords({ gainDb: 0 }), { sampleRate: 16000, tracks: ['chords'] });
+    expect(quiet.trackPeaks.chords ?? 0).toBeLessThan(normal.trackPeaks.chords ?? 0);
+  });
+
   it('归一化与尾部小节', () => {
     const project = tinyProject();
     const normalized = renderOffline(project, { sampleRate: 16000, normalize: true, tailBars: 1 });
