@@ -1,6 +1,6 @@
 import { useProjectStore } from '../store/projectStore';
 import { barTicks } from '@chordspec/core/project';
-import { MELODY_GRID, auditionPosition, hasAuditionSelection, projectScopeTicks, trackEndTick } from '../store/model';
+import { MELODY_GRID, auditionPosition, projectScopeTicks, trackEndTick } from '../store/model';
 
 /** 底部定位滑块：拖动即同步移动时间轴与旋律卷帘的共享播放位置（不依赖定位尺）。 */
 export function PositionSlider() {
@@ -10,7 +10,6 @@ export function PositionSlider() {
   const max = Math.max(1, projectScopeTicks(project), trackEndTick(project));
   const value = Math.max(0, Math.min(max, store.auditionStartTick));
   const pct = Math.max(0, Math.min(100, (value / max) * 100));
-  const hasSelection = hasAuditionSelection(store.auditionStartTick, store.auditionEndTick);
   const totalBars = Math.max(1, Math.ceil(max / bar));
   return (
     <div className="position-slider" data-testid="position-slider" role="group" aria-label="定位滑块">
@@ -28,17 +27,6 @@ export function PositionSlider() {
         onChange={(event) => store.seekTo(Number(event.target.value))}
       />
       <span className="position-slider-total mono">{totalBars} 小节</span>
-      {hasSelection && (
-        <button
-          type="button"
-          className="audition-clear live"
-          data-testid="clear-audition-selection-slider"
-          data-tip="清除当前区间/起点选择，恢复整句播放"
-          onClick={store.clearAuditionSelection}
-        >
-          取消区间
-        </button>
-      )}
     </div>
   );
 }
