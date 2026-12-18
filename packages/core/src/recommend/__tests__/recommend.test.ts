@@ -74,6 +74,8 @@ describe('recommend 首和弦与下一步', () => {
     expect(top.reasons.length).toBeGreaterThanOrEqual(2);
     expect(top.breakdown).toHaveProperty('colorFit');
     expect(top.breakdown).toHaveProperty('openingPrior');
+    // 开场新颖度应随和弦不同而变化，而不是固定常量
+    expect(new Set(result.recommendations.map((rec) => rec.breakdown.novelty)).size).toBeGreaterThan(1);
   });
 
   it('下一步推荐：确定性排序、Top 5、槽内旋律时混合旋律权重', () => {
@@ -104,6 +106,13 @@ describe('recommend 首和弦与下一步', () => {
     const withMelody = recommendNextChords(project, { ...options, melodyWeight: 0.4 });
     expect(withMelody.recommendations[0]?.melodyFit).not.toBeNull();
     expect(withMelody.recommendations[0]?.reasons.join('')).toContain('旋律贴合');
+
+    // 推荐依据可切换：曲线优先 / 衔接优先使用不同权重
+    const curve = recommendNextChords(project, { ...options, focus: 'curve' });
+    const connection = recommendNextChords(project, { ...options, focus: 'connection' });
+    expect(curve.recommendations[0]?.breakdown.wColor).toBeCloseTo(0.62, 5);
+    expect(connection.recommendations[0]?.breakdown.wFunc).toBeCloseTo(0.36, 5);
+    expect(connection.recommendations[0]?.breakdown.wVL).toBeCloseTo(0.28, 5);
   });
 });
 

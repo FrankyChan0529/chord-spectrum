@@ -24,11 +24,51 @@ export const PATH_WEIGHTS = {
   melodyDefault: 0.3,
   melodyFirstNoTarget: 0.45,
   openMelodyWeight: 0.35,
-  openExploreNovelty: 1,
 } as const;
 
-export const OPENING_WEIGHTS = { color: 0.5, prior: 0.3, simple: 0.12, novelty: 0.08 } as const;
+export const OPENING_WEIGHTS = { color: 0.5, prior: 0.34, simple: 0.12, novelty: 0.04 } as const;
 export const OPENING_DEFAULT_TARGET = { v: 75, t: 20 } as const;
+
+/** 用户可选的推荐依据（单步推荐）。 */
+export type RecommendFocus = 'balanced' | 'curve' | 'melody' | 'connection' | 'novelty';
+
+export interface NextFocusWeights {
+  color: number;
+  func: number;
+  voiceLead: number;
+  novelty: number;
+  simple: number;
+}
+
+/** 下一和弦推荐的依据权重（均为 0–1，便于界面展示统一推荐分）。 */
+export const FOCUS_WEIGHTS: Readonly<Record<Exclude<RecommendFocus, 'balanced'>, NextFocusWeights>> = {
+  curve: { color: 0.62, func: 0.18, voiceLead: 0.1, novelty: 0.04, simple: 0.06 },
+  melody: { color: 0.34, func: 0.22, voiceLead: 0.24, novelty: 0.1, simple: 0.1 },
+  connection: { color: 0.24, func: 0.36, voiceLead: 0.28, novelty: 0.06, simple: 0.06 },
+  novelty: { color: 0.24, func: 0.16, voiceLead: 0.12, novelty: 0.38, simple: 0.1 },
+};
+
+export interface OpeningFocusWeights {
+  color: number;
+  prior: number;
+  simple: number;
+  novelty: number;
+}
+
+export const OPENING_FOCUS_WEIGHTS: Readonly<Record<Exclude<RecommendFocus, 'balanced'>, OpeningFocusWeights>> = {
+  curve: { color: 0.62, prior: 0.22, simple: 0.08, novelty: 0.08 },
+  melody: { color: 0.42, prior: 0.26, simple: 0.2, novelty: 0.12 },
+  connection: { color: 0.5, prior: 0.3, simple: 0.12, novelty: 0.08 },
+  novelty: { color: 0.32, prior: 0.18, simple: 0.1, novelty: 0.4 },
+};
+
+/** 推荐依据对应的旋律权重；均衡沿用项目设置。 */
+export function focusMelodyWeight(focus: RecommendFocus | undefined, fallback: number): number {
+  if (focus === 'melody') return 0.5;
+  if (focus === 'curve' || focus === 'connection') return 0.2;
+  if (focus === 'novelty') return 0.15;
+  return fallback;
+}
 
 export const ROOT_MOTION: readonly { diff: number[]; score: number }[] = [
   { diff: [5], score: 1.0 },

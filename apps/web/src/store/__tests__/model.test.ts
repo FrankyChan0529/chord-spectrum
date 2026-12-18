@@ -157,6 +157,8 @@ describe('web 工作台模型辅助', () => {
     const block = result.project.blocks[0];
     expect(block?.chord.quality).toBe('maj7');
     expect(block?.notes.length).toBeGreaterThanOrEqual(3);
+    // 写入和弦后已自动生成伴奏型音符（多于和弦构成音）
+    expect(block?.notes.length).toBeGreaterThan(new Set(block?.notes.map((note) => note.pitch)).size);
     expect(firstEmptyBar(result.project)).toBe(3840);
   });
 

@@ -167,6 +167,7 @@ const SOURCE_LABELS: Record<InspectedChord['source'], string> = {
   recognition: '识别候选',
   reference: '和弦库参考',
   library: '和弦库',
+  recommendation: '推荐与方案',
 };
 
 function CandidateInspector({ item, block, project }: { item: InspectedChord; block: Block | null; project: Project }) {

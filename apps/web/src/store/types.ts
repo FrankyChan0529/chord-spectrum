@@ -23,7 +23,7 @@ export interface ToastMessage {
 export interface InspectedChord {
   chord: ChordSymbol;
   label: string;
-  source: 'recognition' | 'reference' | 'library';
+  source: 'recognition' | 'reference' | 'library' | 'recommendation';
 }
 
 export interface AppState {
@@ -45,6 +45,8 @@ export interface AppState {
   recMode: RecMode;
   recommendations: Recommendation[];
   plans: PlanResult[];
+  recommendStale: boolean;
+  recommendFocus: 'balanced' | 'curve' | 'melody' | 'connection' | 'novelty';
   recommendSlotStart: number;
   recommendSlotDuration: number;
   toast: ToastMessage | null;
@@ -109,6 +111,7 @@ export interface AppState {
 
   runOpeningRecommendations: () => void;
   runNextRecommendations: () => void;
+  setRecommendFocus: (focus: 'balanced' | 'curve' | 'melody' | 'connection' | 'novelty') => void;
   applyRecommendation: (rec: Recommendation) => void;
   runReharmonize: () => void;
   runMelodyChords: () => void;

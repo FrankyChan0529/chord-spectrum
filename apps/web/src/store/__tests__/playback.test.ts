@@ -15,6 +15,15 @@ describe('播放选择状态', () => {
     useProjectStore.getState().clearAuditionSelection();
   });
 
+  it('推荐结果在项目修改后标记为过期', () => {
+    useProjectStore.getState().runOpeningRecommendations();
+    expect(useProjectStore.getState().recommendations.length).toBeGreaterThan(0);
+    expect(useProjectStore.getState().recommendStale).toBe(false);
+    useProjectStore.getState().setName('修改后');
+    expect(useProjectStore.getState().recommendStale).toBe(true);
+    useProjectStore.setState({ recommendations: [], recommendStale: false });
+  });
+
   it('主播放跟随选择；清除选择后回到整句', () => {
     useProjectStore.getState().setAuditionRange(0, 1920);
     useProjectStore.getState().play();

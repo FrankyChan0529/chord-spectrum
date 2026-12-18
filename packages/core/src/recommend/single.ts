@@ -39,6 +39,10 @@ import {
   PATH_WEIGHTS,
   MELODY_WEIGHT_MAX,
   DEFAULT_NEXT_LIMIT,
+  FOCUS_WEIGHTS,
+  OPENING_FOCUS_WEIGHTS,
+  focusMelodyWeight,
+  type RecommendFocus,
 } from './tables';
 
 export interface RecommendationMelodyFit {
@@ -121,6 +125,12 @@ function weightedScore(exploration: number): { wColor: number; wFunc: number; wV
   };
 }
 
+function resolveNextWeights(exploration: number, focus?: RecommendFocus) {
+  if (!focus || focus === 'balanced') return weightedScore(exploration);
+  const preset = FOCUS_WEIGHTS[focus];
+  return { wColor: preset.color, wFunc: preset.func, wVL: preset.voiceLead, wNovelty: preset.novelty, wSimple: preset.simple };
+}
+
 function describeRootMotion(prev: ChordSymbol, next: ChordSymbol): string {
   const diff = (next.rootPc - prev.rootPc + 12) % 12;
   if (diff === 5) return '向下五度进行';
@@ -181,6 +191,7 @@ export interface OpeningOptions {
   targetV?: number;
   targetT?: number;
   melodyWeight?: number;
+  focus?: RecommendFocus;
   limit?: number;
   slotStartTick?: number;
   slotDurationTicks?: number;
@@ -197,20 +208,27 @@ export function recommendOpeningChords(project: Project, options: OpeningOptions
   const key = project.key;
   const targetV = options.targetV ?? OPENING_DEFAULT_TARGET.v;
   const targetT = options.targetT ?? OPENING_DEFAULT_TARGET.t;
+  const focus = options.focus;
+  const focusWeights = focus && focus !== 'balanced' ? OPENING_FOCUS_WEIGHTS[focus] : OPENING_WEIGHTS;
   const pool = candidatePool(key, project.tier);
   const scored = pool.map((chord) => {
     const inherent = inherentEmotion(chord, key);
     const cf = colorFit(inherent.baseV, inherent.baseT, targetV, targetT);
     const prior = openingPrior(chord, key);
     const simple = 1 - qualityComplexity(chord);
-    const approx = OPENING_WEIGHTS.color * cf + OPENING_WEIGHTS.prior * prior + OPENING_WEIGHTS.simple * simple;
+    const novelty = 1 - prior;
+    const approx =
+      focusWeights.color * cf +
+      focusWeights.prior * prior +
+      focusWeights.simple * simple +
+      focusWeights.novelty * novelty;
     return { chord, approx };
   });
   scored.sort((a, b) => b.approx - a.approx || chordKey(a.chord).localeCompare(chordKey(b.chord)));
   const shortlist = scored.slice(0, 60);
   const slotStart = options.slotStartTick ?? 0;
   const slotDuration = options.slotDurationTicks ?? barTicks(project.timeSignature);
-  const melodyWeight = Math.min(MELODY_WEIGHT_MAX, options.melodyWeight ?? PATH_WEIGHTS.openMelodyWeight);
+  const melodyWeight = Math.min(MELODY_WEIGHT_MAX, options.melodyWeight ?? focusMelodyWeight(focus, PATH_WEIGHTS.openMelodyWeight));
   const results: Recommendation[] = [];
   for (const entry of shortlist) {
     const chord = entry.chord;
@@ -220,16 +238,20 @@ export function recommendOpeningChords(project: Project, options: OpeningOptions
     const cf = colorFit(predicted.valence, predicted.tension, targetV, targetT);
     const prior = openingPrior(chord, key);
     const simple = 1 - qualityComplexity(chord);
-    const novelty = OPENING_WEIGHTS.novelty;
-    let score = OPENING_WEIGHTS.color * cf + OPENING_WEIGHTS.prior * prior + OPENING_WEIGHTS.simple * simple + OPENING_WEIGHTS.novelty * PATH_WEIGHTS.openExploreNovelty;
+    const novelty = 1 - prior;
+    let score =
+      focusWeights.color * cf +
+      focusWeights.prior * prior +
+      focusWeights.simple * simple +
+      focusWeights.novelty * novelty;
     const melodyFitRaw = melodyFitForCandidate(project, { startTick: slotStart, durationTicks: slotDuration }, chord, {});
     const melodyFit = toMelodyFit(melodyFitRaw);
     if (melodyFitRaw) score = (1 - melodyWeight) * score + melodyWeight * melodyFitRaw.value;
     const analysis = analyzeChord(chord.rootPc, chord.quality, key);
     const factors = [
-      { text: `贴合目标 V${Math.round(targetV)}/T${Math.round(targetT)}（色彩贴合 ${Math.round(cf * 100)}%）`, weight: OPENING_WEIGHTS.color * cf },
-      { text: `开场先验：${analysis.roman} 适合作为乐句起点（${Math.round(prior * 100)}%）`, weight: OPENING_WEIGHTS.prior * prior },
-      { text: `简洁度 ${Math.round(simple * 100)}%，首次出现新颖度 ${Math.round(novelty * 100)}%`, weight: OPENING_WEIGHTS.simple * simple },
+      { text: `贴合目标 V${Math.round(targetV)}/T${Math.round(targetT)}（色彩贴合 ${Math.round(cf * 100)}%）`, weight: focusWeights.color * cf },
+      { text: `开场先验：${analysis.roman} 适合作为乐句起点（${Math.round(prior * 100)}%）`, weight: focusWeights.prior * prior },
+      { text: `简洁度 ${Math.round(simple * 100)}%，开场新颖度 ${Math.round(novelty * 100)}%`, weight: focusWeights.simple * simple },
     ];
     const extra: string[] = [];
     if (melodyFit) extra.push(`旋律贴合：${melodyFit.level}（${Math.round(melodyFit.value * 100)}）`);
@@ -248,7 +270,7 @@ export function recommendOpeningChords(project: Project, options: OpeningOptions
         colorFit: cf,
         openingPrior: prior,
         simplicity: simple,
-        novelty: PATH_WEIGHTS.openExploreNovelty,
+        novelty,
         melodyFit: melodyFit ? melodyFit.value : 0,
         melodyWeight: melodyFit ? melodyWeight : 0,
       },
@@ -266,6 +288,7 @@ export interface NextOptions {
   isLastSlot?: boolean;
   exploration?: number;
   melodyWeight?: number;
+  focus?: RecommendFocus;
   ending?: EndingMode;
   limit?: number;
   maxCandidates?: number;
@@ -292,7 +315,7 @@ export function recommendNextChords(project: Project, options: NextOptions): Nex
   const prevEmotion = prevChord
     ? scoreChord(prevChord, { key, instrumentId: project.chords.instrumentId, voicing: prevVoicing ?? undefined })
     : null;
-  const weights = weightedScore(options.exploration ?? project.recommend.exploration);
+  const weights = resolveNextWeights(options.exploration ?? project.recommend.exploration, options.focus);
   const recent = recentChords(project, slotStart);
   const seen = seenChordKeys(project);
   const ending = options.ending ?? project.recommend.ending;
@@ -310,7 +333,10 @@ export function recommendNextChords(project: Project, options: NextOptions): Nex
     })
     .sort((a, b) => b.approx - a.approx || chordKey(a.chord).localeCompare(chordKey(b.chord)))
     .slice(0, 70);
-  const melodyWeight = Math.min(MELODY_WEIGHT_MAX, options.melodyWeight ?? project.recommend.melodyWeight);
+  const melodyWeight = Math.min(
+    MELODY_WEIGHT_MAX,
+    options.melodyWeight ?? focusMelodyWeight(options.focus, project.recommend.melodyWeight),
+  );
   const results: Recommendation[] = [];
   let melodyNotesCount = 0;
   for (const entry of shortlist) {

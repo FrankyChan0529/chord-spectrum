@@ -27,8 +27,6 @@ export default function App() {
   const toast = useProjectStore((state) => state.toast);
   const playing = useProjectStore((state) => state.playing);
   const playScope = useProjectStore((state) => state.playScope);
-  const recommendations = useProjectStore((state) => state.recommendations);
-  const plans = useProjectStore((state) => state.plans);
 
   const ui = useUiStore();
 
@@ -68,19 +66,18 @@ export default function App() {
   const fit = project.melody.enabled && project.melody.notes.length > 0
     ? evaluateMelodyFit(project, { startTick: 0, endTick: projectScopeTicks(project) })
     : null;
-  const recCount = recommendations.length + plans.length;
   const bar = barTicks(project.timeSignature);
   const scope = storeScopeLabel(playScope);
 
-  const plugins: { id: 'recognize' | 'library' | 'mix'; label: string; icon: IconName; hint: string }[] = [
+  const plugins: { id: 'recognize' | 'library' | 'recommend' | 'mix'; label: string; icon: IconName; hint: string }[] = [
     { id: 'recognize', label: '识别', icon: 'piano', hint: '选音识别' },
     { id: 'library', label: '和弦库', icon: 'library', hint: '和弦库' },
+    { id: 'recommend', label: '推荐', icon: 'spark', hint: '推荐与整句重配' },
     { id: 'mix', label: '音色', icon: 'sliders', hint: '音色与音量' },
   ];
-  const dockTabs: { id: 'curve' | 'melody' | 'recommend'; label: string; icon: IconName; badge?: string }[] = [
+  const dockTabs: { id: 'curve' | 'melody'; label: string; icon: IconName; badge?: string }[] = [
     { id: 'curve', label: '情绪曲线', icon: 'curve' },
     { id: 'melody', label: '旋律与贴合', icon: 'melody', badge: fit ? describeFit(fit.level, fit.fit, fit.coverage) : undefined },
-    { id: 'recommend', label: '推荐与重配', icon: 'spark', badge: recCount > 0 ? String(recCount) : undefined },
   ];
 
   return (
@@ -120,7 +117,9 @@ export default function App() {
         {!ui.leftCollapsed && (
           <aside className="left-dock" aria-label="插件面板">
             <div className="dock-caption">
-              <span>插件 · {ui.leftPlugin === 'recognize' ? '选音识别' : ui.leftPlugin === 'library' ? '和弦库' : '音色与音量'}</span>
+              <span>
+                插件 · {ui.leftPlugin === 'recognize' ? '选音识别' : ui.leftPlugin === 'library' ? '和弦库' : ui.leftPlugin === 'recommend' ? '推荐与整句重配' : '音色与音量'}
+              </span>
               <button className="icon-btn tiny" onClick={ui.toggleLeft} data-tip="收起插件面板">
                 <Icon name="chevronLeft" size={14} />
               </button>
@@ -128,6 +127,7 @@ export default function App() {
             <div className="panel-scroll">
               {ui.leftPlugin === 'recognize' && <RecognitionPanel />}
               {ui.leftPlugin === 'library' && <ChordLibrary />}
+              {ui.leftPlugin === 'recommend' && <RecommendPanel />}
               {ui.leftPlugin === 'mix' && <MixPanel />}
             </div>
           </aside>
@@ -160,7 +160,6 @@ export default function App() {
               <div className="dock-body panel-scroll">
                 {ui.dockTab === 'curve' && <CurveEditor />}
                 {ui.dockTab === 'melody' && <MelodyRoll />}
-                {ui.dockTab === 'recommend' && <RecommendPanel />}
               </div>
             )}
           </section>
@@ -209,7 +208,7 @@ export default function App() {
         <span className="status-item">旋律 {project.melody.notes.length} 音 · {fit ? describeFit(fit.level, fit.fit, fit.coverage) : '未配和弦'}</span>
         <span className="status-item">{scope ?? '空格：播放/停止'} · Ctrl+Z 撤销 · Esc 停止</span>
         <div className="spacer" />
-        <span className="status-item dim">ChordSpectrum v1.2.8 · 本地生成</span>
+        <span className="status-item dim">ChordSpectrum v1.2.9 · 本地生成</span>
       </footer>
       {toast && (
         <div className={`toast${toast.kind === 'error' ? ' error' : ''}`} role="status" data-testid="toast">

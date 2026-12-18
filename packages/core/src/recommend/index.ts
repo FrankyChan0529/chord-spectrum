@@ -20,6 +20,12 @@ export {
   CANDIDATES_PER_SLOT,
   DEFAULT_PLAN_LIMIT,
   PATH_QUALITY_IDS,
+  FOCUS_WEIGHTS,
+  OPENING_FOCUS_WEIGHTS,
+  focusMelodyWeight,
+  type RecommendFocus,
+  type NextFocusWeights,
+  type OpeningFocusWeights,
 } from './tables';
 export {
   colorFit,

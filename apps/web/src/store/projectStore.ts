@@ -21,7 +21,7 @@ import {
   type Recommendation,
 } from '@chordspec/core/recommend';
 import { generateMelody, evaluateMelodyFit } from '@chordspec/core/melody';
-import { arrangeProject, fillAccompaniment, generateBassNotes, voicingNotes } from '@chordspec/core/patterns';
+import { arrangeProject, fillAccompaniment, generateBassNotes } from '@chordspec/core/patterns';
 import { WebAudioEngine } from '@chordspec/audio';
 import type { AppState, ToastMessage } from './types';
 import {
@@ -79,6 +79,8 @@ function resetTransient() {
     recMode: 'none' as const,
     recommendations: [] as Recommendation[],
     plans: [],
+    recommendStale: false,
+    recommendFocus: 'balanced' as const,
     playheadTick: 0,
     playing: false,
     playScope: null,
@@ -103,6 +105,8 @@ export const useProjectStore = create<AppState>((set, get) => ({
   recMode: 'none',
   recommendations: [],
   plans: [],
+  recommendStale: false,
+  recommendFocus: 'balanced',
   recommendSlotStart: 0,
   recommendSlotDuration: 3840,
   toast: null,
@@ -123,6 +127,7 @@ export const useProjectStore = create<AppState>((set, get) => ({
         past: [...state.past, state.project].slice(-60),
         future: [],
         lastAppliedPlanSnapshot: null,
+        recommendStale: state.recommendations.length > 0 || state.plans.length > 0 ? true : state.recommendStale,
       };
     }),
 
@@ -136,6 +141,7 @@ export const useProjectStore = create<AppState>((set, get) => ({
         past: state.past.slice(0, -1),
         future: [state.project, ...state.future].slice(0, 60),
         selectedBlockId: null,
+        recommendStale: state.recommendations.length > 0 || state.plans.length > 0 ? true : state.recommendStale,
         recognition: computeRecognition(previous, state.selectedPitches),
       };
     }),
@@ -150,6 +156,7 @@ export const useProjectStore = create<AppState>((set, get) => ({
         past: [...state.past, state.project],
         future: state.future.slice(1),
         selectedBlockId: null,
+        recommendStale: state.recommendations.length > 0 || state.plans.length > 0 ? true : state.recommendStale,
         recognition: computeRecognition(next, state.selectedPitches),
       };
     }),
@@ -356,7 +363,7 @@ export const useProjectStore = create<AppState>((set, get) => ({
       const block = project.blocks.find((item) => item.id === id);
       if (!block) return project;
       const updated = patchBlock(project, id, { voicing: { ...block.voicing, ...patch } });
-      return arrangeProject(updated);
+      return fillAccompaniment(updated, { includeBass: updated.bass.enabled });
     });
   },
 
@@ -385,8 +392,8 @@ export const useProjectStore = create<AppState>((set, get) => ({
   },
 
   arrangeAll: () => {
-    get().commit((project) => arrangeProject(project));
-    get().showToast('已自动排列声部');
+    get().commit((project) => fillAccompaniment(project, { includeBass: project.bass.enabled }));
+    get().showToast('已自动排列声部并填充伴奏');
   },
 
   runFill: (options = {}) => {
@@ -484,15 +491,28 @@ export const useProjectStore = create<AppState>((set, get) => ({
 
   toggleCurveEditMode: () => set((state) => ({ curveEditMode: !state.curveEditMode })),
 
+  setRecommendFocus: (focus) => {
+    const state = get();
+    const hasResults = state.recommendations.length > 0 || state.plans.length > 0;
+    set({ recommendFocus: focus, recommendStale: hasResults ? true : state.recommendStale });
+  },
+
   runOpeningRecommendations: () => {
-    const project = get().project;
-    const result = recommendOpeningChords(project, { limit: 5, slotStartTick: 0, slotDurationTicks: barTicks(project.timeSignature) });
+    const state = get();
+    const project = state.project;
+    const result = recommendOpeningChords(project, {
+      limit: 5,
+      slotStartTick: 0,
+      slotDurationTicks: barTicks(project.timeSignature),
+      focus: state.recommendFocus,
+    });
     set({
       recommendations: result.recommendations,
       recMode: 'opening',
       recommendSlotStart: 0,
       recommendSlotDuration: barTicks(project.timeSignature),
       plans: [],
+      recommendStale: false,
     });
   },
 
@@ -509,6 +529,7 @@ export const useProjectStore = create<AppState>((set, get) => ({
       slotDurationTicks: duration,
       isLastSlot: isLast,
       ending: project.recommend.ending,
+      focus: state.recommendFocus,
     });
     set({
       recommendations: result.recommendations,
@@ -517,31 +538,31 @@ export const useProjectStore = create<AppState>((set, get) => ({
       recommendSlotDuration: duration,
       activeSlotStart: start,
       plans: [],
+      recommendStale: false,
     });
     if (result.warning) get().showToast(result.warning);
   },
 
   applyRecommendation: (rec) => {
     const state = get();
+    if (state.recommendStale) {
+      get().showToast('推荐已随项目修改过期，请重新生成推荐', 'error');
+      return;
+    }
     const project = state.project;
     const start = state.recommendSlotStart;
     const duration = state.recommendSlotDuration;
+    // applyChordAtTick 已自动生成伴奏；保留推荐的和弦与声部进行配置
     const result = applyChordAtTick(project, start, duration, rec.chord);
-    const arranged: Project = {
-      ...result.project,
-      blocks: result.project.blocks.map((block) =>
-        block.id === result.blockId
-          ? { ...block, notes: voicingNotes(rec.voicing.length > 0 ? rec.voicing : [48, 55, 60, 64], block) }
-          : block,
-      ),
-    };
-    get().commit(() => arranged);
+    get().commit(() => result.project);
     set({
       selectedBlockId: result.blockId,
-      activeSlotStart: start + duration,
-      slotPinned: false,
+      activeSlotStart: start,
+      slotPinned: true,
       recommendations: [],
+      plans: [],
       recMode: 'none',
+      recommendStale: false,
     });
     get().showToast(`已采用 ${formatChordSymbol(rec.chord)}`, 'success');
   },
@@ -553,7 +574,7 @@ export const useProjectStore = create<AppState>((set, get) => ({
       return;
     }
     const plans = reharmonizeByCurve(project, { endTick: projectScopeTicks(project), limit: 5 });
-    set({ plans, recommendations: [], recMode: 'reharmonize' });
+    set({ plans, recommendations: [], recMode: 'reharmonize', recommendStale: false });
     if (plans.length === 0) get().showToast('未找到可用重配方案', 'error');
   },
 
@@ -569,16 +590,20 @@ export const useProjectStore = create<AppState>((set, get) => ({
       rebuildSlots: project.blocks.length < 2,
       limit: 5,
     });
-    set({ plans, recommendations: [], recMode: 'melodyChords' });
+    set({ plans, recommendations: [], recMode: 'melodyChords', recommendStale: false });
     if (plans.length === 0) get().showToast('未找到可用配和弦方案', 'error');
   },
 
   applyPlan: (plan) => {
+    if (get().recommendStale) {
+      get().showToast('方案已随项目修改过期，请重新生成', 'error');
+      return;
+    }
     const before = get().project;
     let next = applyPlanChords(before, plan);
     next = fillAccompaniment(next, { includeBass: next.bass.enabled });
     get().commit(() => next);
-    set({ lastAppliedPlanSnapshot: before, plans: [], recMode: 'none', selectedBlockId: null });
+    set({ lastAppliedPlanSnapshot: before, plans: [], recommendations: [], recMode: 'none', recommendStale: false, selectedBlockId: null });
     get().showToast('已应用方案（旋律保持不变）', 'success');
   },
 
@@ -586,7 +611,7 @@ export const useProjectStore = create<AppState>((set, get) => ({
     const snapshot = get().lastAppliedPlanSnapshot;
     if (!snapshot) return;
     get().commit(() => snapshot);
-    set({ lastAppliedPlanSnapshot: null });
+    set({ lastAppliedPlanSnapshot: null, recommendStale: false });
     get().showToast('已还原到应用前的和弦');
   },
 

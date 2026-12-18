@@ -16,7 +16,7 @@ import {
 import { createChord, createKey, qualityById, type ChordSymbol } from '@chordspec/core/theory';
 import { getColorPreset, presetToTarget } from '@chordspec/core/emotion';
 import { buildTemplateChords, type ChordTemplateDef } from '@chordspec/core/recommend';
-import { arrangeProject, fillAccompaniment } from '@chordspec/core/patterns';
+import { fillAccompaniment } from '@chordspec/core/patterns';
 import { generateMelody } from '@chordspec/core/melody';
 
 export const STORAGE_KEY = 'chordspec:project:v1';
@@ -146,7 +146,8 @@ export function applyChordAtTick(
     blockId = block.id;
     blocks = [...project.blocks, block].sort((a, b) => a.startTick - b.startTick);
   }
-  const next = arrangeProject({ ...project, blocks });
+  // 写入和弦后自动生成伴奏（与低音轨开关同步），无需再手动点击「一键填充伴奏」
+  const next = fillAccompaniment({ ...project, blocks }, { includeBass: project.bass.enabled });
   return { project: next, blockId };
 }
 

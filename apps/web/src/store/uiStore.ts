@@ -3,8 +3,8 @@
  */
 import { create } from 'zustand';
 
-export type LeftPlugin = 'recognize' | 'library' | 'mix';
-export type DockTab = 'curve' | 'melody' | 'recommend';
+export type LeftPlugin = 'recognize' | 'library' | 'recommend' | 'mix';
+export type DockTab = 'curve' | 'melody';
 export type RightDrawerTab = 'inspector' | 'export';
 
 interface UiState {
