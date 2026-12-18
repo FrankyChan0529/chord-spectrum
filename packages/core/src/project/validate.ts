@@ -4,6 +4,7 @@
  */
 import type { NoteEvent, Project } from './types';
 import { sortNotes } from './defaults';
+import { normalizeKeyBars } from './phrase';
 
 /** 判断音符数组是否满足单声部不变量（已排序且无重叠）。 */
 export function isValidSingleVoice(notes: readonly NoteEvent[]): boolean {
@@ -97,5 +98,7 @@ export function sanitizeProject(project: Project): Project {
     },
     bass: { ...project.bass, notes: sortNotes(project.bass.notes ?? []) },
     blocks: [...project.blocks].sort((a, b) => a.startTick - b.startTick),
+    // 旧版项目没有关键小节字段：统一补为空数组并裁剪越界值
+    phraseKeyBars: normalizeKeyBars(project.phraseKeyBars, project.phraseBars),
   };
 }

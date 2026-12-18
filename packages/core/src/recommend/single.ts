@@ -9,6 +9,7 @@ import {
 } from '../theory';
 import {
   barTicks,
+  phraseRangeAt,
   type ChordBlock,
   type EndingMode,
   type KeySig,
@@ -166,10 +167,13 @@ function toMelodyFit(candidate: CandidateFit | null): RecommendationMelodyFit | 
 }
 
 function findPrevBlock(project: Project, slotStartTick: number): ChordBlock | null {
+  // 关键小节等价于首和弦：只看同一乐句内（关键小节之后）的前一个和弦
+  const phraseStart = phraseRangeAt(project, slotStartTick).startTick;
   const sorted = [...project.blocks].sort((a, b) => a.startTick - b.startTick);
   let prev: ChordBlock | null = null;
   for (const block of sorted) {
-    if (block.startTick + block.durationTicks <= slotStartTick || (block.startTick < slotStartTick && block.startTick < slotStartTick)) {
+    if (block.startTick < phraseStart) continue;
+    if (block.startTick + block.durationTicks <= slotStartTick || block.startTick < slotStartTick) {
       prev = block;
     }
   }
@@ -177,8 +181,10 @@ function findPrevBlock(project: Project, slotStartTick: number): ChordBlock | nu
 }
 
 function recentChords(project: Project, slotStartTick: number, limit = 4): ChordSymbol[] {
+  // 近期和弦同样限定在当前乐句内，不把前置乐句的和弦当作上下文
+  const phraseStart = phraseRangeAt(project, slotStartTick).startTick;
   return [...project.blocks]
-    .filter((block) => block.startTick < slotStartTick)
+    .filter((block) => block.startTick >= phraseStart && block.startTick < slotStartTick)
     .sort((a, b) => a.startTick - b.startTick)
     .slice(-limit)
     .map((block) => block.chord);
@@ -337,10 +343,11 @@ function buildNextReasons(input: NextReasonInput): string[] {
 /** 续接推荐的上下文算法。 */
 export type RecommendContext = 'prevOnly' | 'bothSides';
 
-/** 槽位之后最近的既有和弦（用于「前后都看」）。 */
+/** 槽位之后最近的既有和弦（用于「前后都看」；不跨越关键小节边界）。 */
 function findNextChord(project: Project, slotEndTick: number): ChordSymbol | null {
+  const phraseEnd = phraseRangeAt(project, slotEndTick).endTick;
   const next = [...project.blocks]
-    .filter((block) => block.startTick >= slotEndTick)
+    .filter((block) => block.startTick >= slotEndTick && block.startTick < phraseEnd)
     .sort((a, b) => a.startTick - b.startTick)[0];
   return next?.chord ?? null;
 }

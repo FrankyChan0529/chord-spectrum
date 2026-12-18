@@ -137,6 +137,8 @@ export interface Project {
   tempo: number;
   timeSignature: TimeSignature;
   phraseBars: number;
+  /** 关键小节（0 基小节序号，升序去重）：与首和弦等价，作为乐句切分基点，前置和弦不并入该乐句。 */
+  phraseKeyBars: number[];
   tier: Tier;
   chords: {
     instrumentId: string;

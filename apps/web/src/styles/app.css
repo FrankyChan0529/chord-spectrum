@@ -600,6 +600,28 @@ input[type='checkbox'] {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
+/* 关键小节：左侧暖色竖线 + 标尺上的「关键」角标，表示与首和弦等价的乐句起点 */
+.timeline-slot.key-bar {
+  border-left: 2px solid color-mix(in srgb, var(--accent) 78%, transparent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.audition-bar.key {
+  color: color-mix(in srgb, var(--accent) 60%, var(--text-1));
+  font-weight: 600;
+}
+
+.audition-bar .bar-key {
+  margin-left: 4px;
+  padding: 0 4px;
+  font-size: 9px;
+  font-style: normal;
+  line-height: 12px;
+  border-radius: 999px;
+  color: #2b1a05;
+  background: color-mix(in srgb, var(--accent) 82%, #fff 18%);
+}
+
 .block {
   position: absolute;
   top: 8px;

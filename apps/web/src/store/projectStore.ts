@@ -6,7 +6,9 @@ import {
   barTicks,
   chordBlockAt,
   defaultGeneratorConfig,
+  normalizeKeyBars,
   parseProjectJson,
+  phraseRangeAt,
   type MelodyGeneratorConfig,
   type Project,
 } from '@chordspec/core/project';
@@ -230,7 +232,12 @@ export const useProjectStore = create<AppState>((set, get) => ({
     const state = get();
     set({ recognition: computeRecognition({ ...state.project, tier }, state.selectedPitches) });
   },
-  setPhraseBars: (bars) => get().commit((project) => ({ ...project, phraseBars: Math.min(32, Math.max(1, Math.round(bars || 4))) })),
+  setPhraseBars: (bars) =>
+    get().commit((project) => {
+      const phraseBars = Math.min(32, Math.max(1, Math.round(bars || 4)));
+      // 缩短乐句时丢弃越界的关键小节
+      return { ...project, phraseBars, phraseKeyBars: normalizeKeyBars(project.phraseKeyBars, phraseBars) };
+    }),
 
   addPhraseBars: (count = 1) => {
     const project = get().project;
@@ -552,10 +559,10 @@ export const useProjectStore = create<AppState>((set, get) => ({
   runNextRecommendations: () => {
     const state = get();
     const project = state.project;
-    const bar = barTicks(project.timeSignature);
-    // 推荐槽位 = 当前选中的小节/和弦块（上下文取自它前面的和弦）
+    // 推荐槽位 = 当前选中的小节/和弦块（上下文取自同一乐句内、它前面的和弦）
     const slot = recommendSlotFor(project, state.activeSlotStart);
-    const isLast = slot.start + slot.duration >= project.phraseBars * bar;
+    // 乐句末尾 = 下一个关键小节或乐句结束：末槽要走终止式
+    const isLast = slot.start + slot.duration >= phraseRangeAt(project, slot.start).endTick;
     const result = recommendNextChords(project, {
       slotStartTick: slot.start,
       slotDurationTicks: slot.duration,
@@ -584,12 +591,38 @@ export const useProjectStore = create<AppState>((set, get) => ({
     else get().runOpeningRecommendations();
   },
 
+  toggleKeyBar: () => {
+    const state = get();
+    const project = state.project;
+    const bar = barTicks(project.timeSignature);
+    const slot = recommendSlotFor(project, state.activeSlotStart);
+    const barIndex = Math.round(slot.start / bar);
+    const current = normalizeKeyBars(project.phraseKeyBars, project.phraseBars);
+    const exists = current.includes(barIndex);
+    const next = exists
+      ? current.filter((item) => item !== barIndex)
+      : [...current, barIndex].sort((a, b) => a - b);
+    get().commit((latest) => ({ ...latest, phraseKeyBars: next }));
+    // 关键小节改变乐句切分：立即刷新推荐槽位判定（首和弦 / 续接）
+    const updated = get().project;
+    const nextSlot = recommendSlotFor(updated, get().activeSlotStart);
+    set({
+      recommendSlotStart: nextSlot.start,
+      recommendSlotDuration: nextSlot.duration,
+      recommendAutoMode: nextSlot.hasPrev ? 'next' : 'opening',
+      recommendStale: get().recommendations.length > 0 || get().plans.length > 0,
+    });
+    get().showToast(
+      exists
+        ? `已取消第 ${barIndex + 1} 小节的关键小节`
+        : `第 ${barIndex + 1} 小节已设为关键小节：与首和弦等价，前面的和弦不再并入该乐句`,
+      'success',
+    );
+  },
+
   applyRecommendation: (rec) => {
     const state = get();
-    if (state.recommendStale) {
-      get().showToast('推荐已随项目修改过期，请重新生成推荐', 'error');
-      return;
-    }
+    // 单步推荐不因上下文变化拦截：直接按当前槽位写入采用的和弦
     const project = state.project;
     const start = state.recommendSlotStart;
     const duration = state.recommendSlotDuration;

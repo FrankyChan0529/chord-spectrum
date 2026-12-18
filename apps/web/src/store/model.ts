@@ -8,6 +8,7 @@ import {
   insertMelodyNote,
   normalizeSingleVoice,
   parseProjectJson,
+  phraseRangeAt,
   projectTotalTicks,
   sortNotes,
   type NoteEvent,
@@ -51,13 +52,15 @@ export function auditionLabel(start: number, end: number | null, bar: number): s
 }
 
 /** 推荐槽位：跟随时间轴选中的小节/和弦块，并判断其前面是否已有和弦（即是否为首和弦）。 */
-export function recommendSlotFor(project: Project, tick: number): { start: number; duration: number; hasPrev: boolean } {
+export function recommendSlotFor(project: Project, tick: number): { start: number; duration: number; hasPrev: boolean; isKeyBar: boolean } {
   const bar = barTicks(project.timeSignature);
   const block = chordBlockAt(project.blocks, tick) ?? project.blocks.find((item) => item.startTick === tick) ?? null;
   const start = block?.startTick ?? Math.floor(Math.max(0, tick) / bar) * bar;
   const duration = block?.durationTicks ?? bar;
-  const hasPrev = project.blocks.some((item) => item.startTick < start);
-  return { start, duration, hasPrev };
+  // 关键小节等价于首和弦：只把同一乐句内（乐句起点之后）的和弦算作前置上下文
+  const phrase = phraseRangeAt(project, start);
+  const hasPrev = project.blocks.some((item) => item.startTick >= phrase.startTick && item.startTick < start);
+  return { start, duration, hasPrev, isKeyBar: phrase.startTick === start };
 }
 
 /** 88 键钢琴常见音域 A0–C8。 */

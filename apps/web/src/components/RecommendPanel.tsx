@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import { formatChordSymbol } from '@chordspec/core/theory';
 import { barTicks } from '@chordspec/core/project';
@@ -23,14 +23,12 @@ function scoreOf(value: number | undefined): number {
 function SingleResultCard({
   rec,
   index,
-  stale,
   onApply,
   onPreview,
   onInspect,
 }: {
   rec: Recommendation;
   index: number;
-  stale: boolean;
   onApply: () => void;
   onPreview: () => void;
   onInspect: () => void;
@@ -69,9 +67,8 @@ function SingleResultCard({
       <div className="row" onDoubleClick={(event) => event.stopPropagation()}>
         <button
           className={index === 0 ? 'primary small' : 'small'}
-          disabled={stale}
           onClick={(event) => { event.stopPropagation(); onApply(); }}
-          data-tip={stale ? '上下文已变化，请重新生成推荐' : '采用该和弦并写入推荐槽位，同时应用其候选排列'}
+          data-tip="采用该和弦并写入推荐槽位，同时应用其候选排列"
         >
           采用该和弦
         </button>
@@ -150,6 +147,14 @@ export function RecommendPanel() {
   const bar = barTicks(store.project.timeSignature);
   const slotBar = Math.floor(store.recommendSlotStart / bar) + 1;
   const autoOpening = store.recommendAutoMode === 'opening';
+  const slotIsKeyBar = (store.project.phraseKeyBars ?? []).includes(slotBar - 1);
+  const runSlotRecommendations = store.runSlotRecommendations;
+  // 单步推荐不提示「上下文已变化」：项目一改就按最新上下文静默重算
+  useEffect(() => {
+    if (tab !== 'single' || !recommendStale || recommendations.length === 0) return;
+    if (recMode !== 'opening' && recMode !== 'next') return;
+    runSlotRecommendations();
+  }, [tab, recommendStale, recommendations.length, recMode, runSlotRecommendations]);
   const hint =
     recMode === 'opening' ? `首和弦推荐（第 ${slotBar} 小节）` :
     recMode === 'next' ? `续接推荐（第 ${slotBar} 小节 · ${store.recommendContext === 'bothSides' ? '前后都看' : '只看前面'}）` :
@@ -188,9 +193,19 @@ export function RecommendPanel() {
               <span className="chip mono" data-tip="推荐槽位跟随时间轴选中的小节/和弦块（点击小节即可切换）">
                 槽位 · 第 {slotBar} 小节
               </span>
-              <span className={`chip${autoOpening ? ' accent' : ''}`} data-tip="前面没有和弦时自动按首和弦算法；否则按续接算法">
+              <span className={`chip${autoOpening ? ' accent' : ''}`} data-tip="同一乐句内前面没有和弦（或本小节是关键小节）时按首和弦算法；否则按续接算法">
                 {autoOpening ? '首和弦' : '续接'}
               </span>
+              <button
+                className={`small${slotIsKeyBar ? ' primary' : ''}`}
+                data-testid="toggle-key-bar"
+                aria-pressed={slotIsKeyBar}
+                disabled={slotBar <= 1}
+                data-tip={slotBar <= 1 ? '第 1 小节本身就是乐句起点' : slotIsKeyBar ? '取消该小节的关键小节标记' : '把该小节设为关键小节：与首和弦等价，前面的和弦不再并入该乐句'}
+                onClick={store.toggleKeyBar}
+              >
+                {slotIsKeyBar ? '取消关键小节' : '设为关键小节'}
+              </button>
               {!autoOpening && (
                 <>
                   <button
@@ -214,7 +229,6 @@ export function RecommendPanel() {
             </div>
             <div className="row tight" role="group" aria-label="单步推荐">
               <button onClick={() => run('single', store.runSlotRecommendations)} data-tip="按当前选中小节自动判断首和弦/续接并推荐 Top 5">推荐此小节</button>
-              <button className="ghost small" onClick={() => run('single', store.runOpeningRecommendations)} data-tip="强制把选中小节当作乐句起点，按首和弦算法推荐">按首和弦</button>
             </div>
           </>
         ) : (
@@ -227,10 +241,10 @@ export function RecommendPanel() {
           </div>
         )}
       </div>
-      {recommendStale && (
+      {recommendStale && tab === 'plans' && (
         <div className="candidate" data-testid="recommend-stale">
           <span className="chip warn">上下文已变化</span>
-          <span className="dim">项目已修改，当前结果可能已过期；请重新生成后再采用/应用。</span>
+          <span className="dim">项目已修改，当前方案可能已过期；请重新生成后再应用。</span>
         </div>
       )}
       {tab === 'single' ? (
@@ -243,7 +257,6 @@ export function RecommendPanel() {
                 key={`${rec.chord.rootPc}-${rec.chord.quality}-${index}`}
                 rec={rec}
                 index={index}
-                stale={recommendStale}
                 onApply={() => store.applyRecommendation(rec)}
                 onPreview={() => store.previewChord(rec.voicing.length > 0 ? rec.voicing : [60, 64, 67])}
                 onInspect={() => inspect(rec.chord, `推荐 ${index + 1}`)}

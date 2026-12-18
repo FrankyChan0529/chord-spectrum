@@ -90,4 +90,28 @@ describe('播放选择状态', () => {
     useProjectStore.getState().runNextRecommendations();
     expect(useProjectStore.getState().recommendations[0]?.breakdown.wNext).toBe(0);
   });
+
+  it('关键小节与首和弦等价：前面的和弦不并入该乐句，单步推荐改走首和弦', () => {
+    const store = useProjectStore.getState();
+    store.loadStarterProject();
+    store.setActiveSlot(3840);
+    expect(useProjectStore.getState().recommendAutoMode).toBe('next');
+
+    useProjectStore.getState().toggleKeyBar();
+    expect(useProjectStore.getState().project.phraseKeyBars).toEqual([1]);
+
+    useProjectStore.getState().setActiveSlot(3840);
+    expect(useProjectStore.getState().recommendAutoMode).toBe('opening');
+    useProjectStore.getState().runSlotRecommendations();
+    const result = useProjectStore.getState();
+    expect(result.recMode).toBe('opening');
+    expect(result.recommendations[0]?.reasons.some((reason) => reason.includes('开场先验'))).toBe(true);
+
+    // 取消关键小节后恢复为续接算法
+    useProjectStore.getState().toggleKeyBar();
+    expect(useProjectStore.getState().project.phraseKeyBars).toEqual([]);
+    useProjectStore.getState().setActiveSlot(3840);
+    expect(useProjectStore.getState().recommendAutoMode).toBe('next');
+    useProjectStore.setState({ recommendations: [], recommendStale: false });
+  });
 });

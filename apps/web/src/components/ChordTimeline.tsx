@@ -122,7 +122,17 @@ function ChordTemplateBar() {
 const AUDITION_GRID = 480;
 
 /** 时间轴试听选择标尺：点击设为起点（到结尾），按住拖动选择试听范围（1/8 拍对齐）。 */
-function TimelineAudition({ totalTicks, bar, minWidth }: { totalTicks: number; bar: number; minWidth: number }) {
+function TimelineAudition({
+  totalTicks,
+  bar,
+  minWidth,
+  keyBars,
+}: {
+  totalTicks: number;
+  bar: number;
+  minWidth: number;
+  keyBars: number[];
+}) {
   const store = useProjectStore();
   const dragRef = useRef<{ pointerId: number; anchor: number } | null>(null);
   const tickAt = (event: React.PointerEvent<HTMLDivElement>): number => {
@@ -174,7 +184,15 @@ function TimelineAudition({ totalTicks, bar, minWidth }: { totalTicks: number; b
         }}
       >
         {Array.from({ length: bars }, (_, index) => (
-          <span key={index} className="audition-bar" style={{ left: `${((index * bar) / totalTicks) * 100}%` }}>{index + 1}</span>
+          <span
+            key={index}
+            className={`audition-bar${keyBars.includes(index) ? ' key' : ''}`}
+            style={{ left: `${((index * bar) / totalTicks) * 100}%` }}
+            data-tip={keyBars.includes(index) ? `第 ${index + 1} 小节 · 关键小节（与首和弦等价）` : undefined}
+          >
+            {index + 1}
+            {keyBars.includes(index) && <em className="bar-key">关键</em>}
+          </span>
         ))}
         <div className="audition-selection" style={{ left: `${left}%`, width: `${width}%` }} />
         <div className="audition-start-handle" style={{ left: `${left}%` }} />
@@ -193,10 +211,12 @@ function TimelineRulerRow({
   totalTicks,
   bar,
   gridRef,
+  keyBars,
 }: {
   totalTicks: number;
   bar: number;
   gridRef: React.RefObject<HTMLDivElement | null>;
+  keyBars: number[];
 }) {
   const rulerRef = useRef<HTMLDivElement | null>(null);
   // 记录「自己写入对方」的位置：由这次写入回弹的 scroll 事件不能反写回来，
@@ -240,7 +260,7 @@ function TimelineRulerRow({
         pull(ruler, grid, byRuler);
       }}
     >
-      <TimelineAudition totalTicks={totalTicks} bar={bar} minWidth={Math.max(640, bars * BAR_WIDTH)} />
+      <TimelineAudition totalTicks={totalTicks} bar={bar} minWidth={Math.max(640, bars * BAR_WIDTH)} keyBars={keyBars} />
     </div>
   );
 }
@@ -366,6 +386,7 @@ export function ChordTimeline() {
   const reportScroll = useLinkedScroll(scrollRef, totalTicks);
   const sortedBlocks = useMemo(() => [...project.blocks].sort((a, b) => a.startTick - b.startTick), [project.blocks]);
   const useFlats = prefersFlats(project.key);
+  const keyBars = project.phraseKeyBars ?? [];
 
   const blockScores = useMemo(() => {
     const map = new Map<string, { roman: string; v: number; t: number }>();
@@ -396,7 +417,7 @@ export function ChordTimeline() {
   return (
     <section className="panel timeline-panel">
       <TimelineHeader />
-      <TimelineRulerRow totalTicks={totalTicks} bar={bar} gridRef={scrollRef} />
+      <TimelineRulerRow totalTicks={totalTicks} bar={bar} gridRef={scrollRef} keyBars={keyBars} />
       <div
         className="timeline-scroll"
         ref={scrollRef}
@@ -410,9 +431,11 @@ export function ChordTimeline() {
             <button
               key={index}
               type="button"
-              className={`timeline-slot${store.activeSlotStart === tick ? ' active' : ''}`}
+              className={`timeline-slot${store.activeSlotStart === tick ? ' active' : ''}${keyBars.includes(index) ? ' key-bar' : ''}`}
               aria-label={`第 ${index + 1} 小节槽位`}
-              data-tip={`第 ${index + 1} 小节槽位 · 点击设为写入槽位`}
+              data-tip={keyBars.includes(index)
+                ? `第 ${index + 1} 小节 · 关键小节（与首和弦等价，前面的和弦不并入该乐句）`
+                : `第 ${index + 1} 小节槽位 · 点击设为写入槽位`}
               style={{ left: `${(tick / totalTicks) * 100}%`, width: `${(bar / totalTicks) * 100}%` }}
               onClick={() => store.setActiveSlot(tick)}
             >

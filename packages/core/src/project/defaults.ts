@@ -94,6 +94,7 @@ export function defaultProject(options: { name?: string; key?: KeySig; tier?: Ti
     tempo: 96,
     timeSignature: { numerator: 4, denominator: 4 },
     phraseBars: options.phraseBars ?? 8,
+    phraseKeyBars: [],
     tier: options.tier ?? 'extended',
     chords: {
       instrumentId: 'acoustic_grand_lite',

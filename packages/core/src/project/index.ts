@@ -57,3 +57,11 @@ export {
   sanitizeProject,
 } from './validate';
 export { serializeProject, parseProjectJson, sanitizeFileName } from './serialize';
+export {
+  normalizeKeyBars,
+  phraseBoundaryTicks,
+  phraseEndTick,
+  phraseRangeAt,
+  phraseSegments,
+  isKeyBar,
+} from './phrase';
