@@ -85,8 +85,6 @@ export interface AppState {
   setLibraryRoot: (root: string) => void;
   setLibraryQuality: (quality: string) => void;
   setAuditionRange: (startTick: number, endTick: number | null) => void;
-  /** 定位滑块：把共享播放位置移动到 tick（保留已有区间终点；播放中会先停止）。 */
-  seekTo: (tick: number) => void;
   clearAuditionSelection: () => void;
   playRange: (startTick: number, endTick: number) => void;
   playSelection: () => void;

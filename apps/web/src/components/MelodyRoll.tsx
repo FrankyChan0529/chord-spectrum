@@ -14,7 +14,6 @@ import type { MelodyPresetId, NoteEvent } from '@chordspec/core/project';
 import { pitchToNoteName, prefersFlats } from '@chordspec/core/theory';
 import { MELODY_GRID, auditionLabel, hasAuditionSelection, melodyCellOccupied, trackEndTick } from '../store/model';
 import { Icon } from './Icon';
-import { PositionSlider } from './PositionSlider';
 
 const RANGE_OPTIONS: { label: string; value: [number, number] }[] = [
   { label: '中低音区 C3–C5', value: [48, 72] },
@@ -239,7 +238,6 @@ export function MelodyRoll() {
           ))}
         </ul>
       )}
-      <PositionSlider />
     </section>
   );
 }

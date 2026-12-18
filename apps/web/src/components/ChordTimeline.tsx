@@ -7,7 +7,6 @@ import { scoreChord } from '@chordspec/core/emotion';
 import { BASS_PRESETS, PATTERN_PRESETS } from '@chordspec/core/patterns';
 import { buildTemplateChords, templatesForMode, type ChordTemplateDef } from '@chordspec/core/recommend';
 import { auditionLabel, hasAuditionSelection } from '../store/model';
-import { PositionSlider } from './PositionSlider';
 import { useLinkedScroll } from './useLinkedScroll';
 import { Icon } from './Icon';
 
@@ -514,7 +513,6 @@ export function ChordTimeline() {
         />
       </div>
       </div>
-      <PositionSlider />
       <div className="timeline-foot">
         <span>点击空白小节选择写入槽位；单击和弦块查看检视器；双击和弦块在和弦库中编辑该和弦；「增加小节」追加乐句；下方曲线节点可拖拽编辑目标。</span>
         <span className="mono">{bars} 小节 · {Math.round(totalTicks / 960)} 拍</span>
