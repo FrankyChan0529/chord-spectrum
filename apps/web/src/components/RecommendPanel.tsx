@@ -37,7 +37,13 @@ function SingleResultCard({
 }) {
   const functional = rec.breakdown.functional ?? rec.breakdown.openingPrior;
   return (
-    <div className="candidate pickable" data-testid={`recommend-candidate-${index}`} onClick={onInspect}>
+    <div
+      className="candidate pickable"
+      data-testid={`recommend-candidate-${index}`}
+      data-tip="单击在右侧检视器分析；双击采用该和弦（与和弦库参考卡一致）"
+      onClick={onInspect}
+      onDoubleClick={onApply}
+    >
       <div className="candidate-head">
         <div>
           <span className="chord-name" style={{ fontSize: 15 }}>{formatChordSymbol(rec.chord)}</span>
@@ -59,7 +65,7 @@ function SingleResultCard({
           <li key={reason}>{reason}</li>
         ))}
       </ul>
-      <div className="row">
+      <div className="row" onDoubleClick={(event) => event.stopPropagation()}>
         <button
           className={index === 0 ? 'primary small' : 'small'}
           disabled={stale}
@@ -89,8 +95,13 @@ function PlanResultCard({
   onInspect: (chordIndex: number) => void;
 }) {
   return (
-    <div className="plan-card">
-      <div className="plan-chords">
+    <div
+      className="plan-card pickable"
+      data-testid={`plan-card-${index}`}
+      data-tip="单击和弦名可在检视器单独分析；双击整张方案卡直接应用（与和弦库双击快速添加一致）"
+      onDoubleClick={onApply}
+    >
+      <div className="plan-chords" onDoubleClick={(event) => event.stopPropagation()}>
         {plan.chords.map((chord, chordIndex) => (
           <span key={`${plan.id}-${chordIndex}`}>
             <button type="button" className="plan-chord-btn" data-tip="在检视器分析该方案中的和弦" onClick={() => onInspect(chordIndex)}>
@@ -117,7 +128,7 @@ function PlanResultCard({
           <li key={reason}>{reason}</li>
         ))}
       </ul>
-      <div className="row">
+      <div className="row" onDoubleClick={(event) => event.stopPropagation()}>
         <button
           className={index === 0 ? 'primary small' : 'small'}
           disabled={stale}
@@ -179,7 +190,7 @@ export function RecommendPanel() {
             <button onClick={() => run('single', store.runNextRecommendations)} data-tip="在选中/激活和弦之后推荐 Top 5 下一和弦，含统一推荐分与分项">下一和弦推荐</button>
           </div>
           {recommendations.length === 0 ? (
-            <div className="dim">在时间轴写入和弦后，用首和弦/下一和弦推荐单步搭建；点击候选卡可在右侧检视器对比。</div>
+            <div className="dim">在时间轴写入和弦后，用首和弦/下一和弦推荐单步搭建；单击候选卡在右侧检视器对比，双击候选卡直接采用（与和弦库一致）。</div>
           ) : (
             <div className="recommend-scroll" data-testid="recommend-list">
               {recommendations.map((rec, index) => (
@@ -206,7 +217,7 @@ export function RecommendPanel() {
             )}
           </div>
           {plans.length === 0 ? (
-            <div className="dim">先编辑目标曲线，或先绘制/生成旋律，再生成整句方案；应用前可查看推荐分、分项与理由。</div>
+            <div className="dim">先编辑目标曲线，或先绘制/生成旋律，再生成整句方案；单击方案中的和弦名可在检视器分析，双击方案卡直接应用（与和弦库双击快速添加一致）。</div>
           ) : (
             <div className="recommend-scroll" data-testid="plan-list">
               {plans.map((plan, index) => (

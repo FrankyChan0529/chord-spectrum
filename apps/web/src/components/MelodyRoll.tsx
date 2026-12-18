@@ -557,9 +557,15 @@ function MelodyRollGrid({ notes, roleById, totalTicks, bar, rollWidth, preferFla
             </g>
           );
         })}
-        {playing && (
-          <line x1={((playheadTick % totalTicks) / totalTicks) * VIEW_W} x2={((playheadTick % totalTicks) / totalTicks) * VIEW_W} y1={0} y2={VIEW_H} stroke="var(--accent)" strokeWidth={2} />
-        )}
+        <line
+          x1={((playheadTick % totalTicks) / totalTicks) * VIEW_W}
+          x2={((playheadTick % totalTicks) / totalTicks) * VIEW_W}
+          y1={0}
+          y2={VIEW_H}
+          stroke="var(--accent)"
+          strokeWidth={2}
+          opacity={playing ? 1 : 0.55}
+        />
       </svg>
       {hover && (
         <div className="roll-hover-badge" data-testid="melody-roll-pitch" style={{ left: hover.left, top: hover.top }}>

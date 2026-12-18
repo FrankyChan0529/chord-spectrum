@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { engine, useProjectStore } from '../store/projectStore';
+import { useProjectStore } from '../store/projectStore';
+import { useUiStore } from '../store/uiStore';
 import { barTicks, projectTotalTicks } from '@chordspec/core/project';
 import { analyzeChord, formatChordSymbol, pcOf, qualityById } from '@chordspec/core/theory';
 import { scoreChord } from '@chordspec/core/emotion';
@@ -177,7 +178,11 @@ function TimelineAudition({ totalTicks, bar, minWidth }: { totalTicks: number; b
         ))}
         <div className="audition-selection" style={{ left: `${left}%`, width: `${width}%` }} />
         <div className="audition-start-handle" style={{ left: `${left}%` }} />
-        {store.playing && <div className="audition-playhead" style={{ left: `${Math.min(100, (store.playheadTick / totalTicks) * 100)}%` }} />}
+        <div
+          className={`audition-playhead${store.playing ? ' active' : ''}`}
+          data-testid="audition-playhead"
+          style={{ left: `calc(${Math.max(0, Math.min(100, (store.playheadTick / totalTicks) * 100))}% - 0.5px)` }}
+        />
       </div>
     </div>
   );
@@ -328,8 +333,6 @@ export function ChordTimeline() {
     return map;
   }, [sortedBlocks, project.key, project.chords.instrumentId]);
 
-  const playheadLeft = `${(store.playheadTick / totalTicks) * 100}%`;
-
   return (
     <section className="panel timeline-panel">
       <TimelineHeader />
@@ -365,8 +368,14 @@ export function ChordTimeline() {
               tabIndex={0}
               className={`block${selected ? ' selected' : ''}${block.locked ? ' locked' : ''}`}
               data-testid={`chord-block-${block.startTick}`}
+              data-tip={`${formatChordSymbol(block.chord)}：单击选中并在和弦库同步；双击在和弦库中编辑根音与品质`}
               style={{ left: `${left}%`, width: `calc(${width}% - 4px)` }}
               onClick={() => store.selectBlock(block.id)}
+              onDoubleClick={(event) => {
+                event.stopPropagation();
+                store.selectBlock(block.id);
+                useUiStore.getState().setLeftPlugin('library');
+              }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') store.selectBlock(block.id);
               }}
@@ -379,11 +388,12 @@ export function ChordTimeline() {
                   return inv ? ` · ${inv}` : '';
                 })()}
               </span>
-              <div className="block-actions">
+              <div className="block-actions" onDoubleClick={(event) => event.stopPropagation()}>
                 {/* 2×2：上排左锁右删；下排左从头试听、右试听当前块 */}
                 <button
                   type="button"
                   className={`block-action-btn${block.locked ? ' locked' : ''}`}
+                  aria-label={block.locked ? '解锁该和弦块' : '锁定该和弦块'}
                   data-tip={block.locked ? '已锁定：点击解锁' : '未锁定：点击锁定该和弦块'}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -395,6 +405,7 @@ export function ChordTimeline() {
                 <button
                   type="button"
                   className="block-action-btn"
+                  aria-label="删除该和弦块"
                   data-tip="删除该和弦块（不删除旋律轨）"
                   onClick={(event) => {
                     event.stopPropagation();
@@ -407,23 +418,11 @@ export function ChordTimeline() {
                   type="button"
                   className="block-action-btn"
                   data-testid={`play-from-start-${block.startTick}`}
+                  aria-label="从头试听到此处"
                   data-tip="从头（第 1 小节）试听到本和弦块结束"
                   onClick={(event) => {
                     event.stopPropagation();
-                    // 设置可见的选择范围（第 1 小节 → 本块结束）并直接启动引擎，避免额外的播放状态竞争
-                    const endTick = block.startTick + block.durationTicks;
-                    const state = useProjectStore.getState();
-                    useProjectStore.setState({
-                      auditionStartTick: 0,
-                      auditionEndTick: endTick,
-                      playing: true,
-                      playScope: 'full',
-                      playheadTick: 0,
-                    });
-                    void engine.play(state.project, { startTick: 0, endTick }).catch((error: Error) => {
-                      useProjectStore.setState({ playing: false, playScope: null });
-                      state.showToast(`播放失败：${error.message}`, 'error');
-                    });
+                    store.playFromStartTo(block.startTick + block.durationTicks);
                   }}
                 >
                   <Icon name="skipBack" size={11} />
@@ -431,6 +430,7 @@ export function ChordTimeline() {
                 <button
                   type="button"
                   className="block-action-btn"
+                  aria-label="试听该和弦块排列"
                   data-tip="试听该和弦块的实际排列（含伴奏型）"
                   onClick={(event) => {
                     event.stopPropagation();
@@ -448,11 +448,15 @@ export function ChordTimeline() {
             </div>
           );
         })}
-        {store.playing && <div className="playhead" style={{ left: playheadLeft }} />}
+        <div
+          className={`playhead${store.playing ? ' active' : ''}`}
+          data-testid="timeline-playhead"
+          style={{ left: `calc(${Math.max(0, Math.min(100, (store.playheadTick / totalTicks) * 100))}% - 1px)` }}
+        />
       </div>
       </div>
       <div className="timeline-foot">
-        <span>点击空白小节选择写入槽位；点击和弦块查看检视器；「增加小节」追加乐句；下方曲线节点可拖拽编辑目标。</span>
+        <span>点击空白小节选择写入槽位；单击和弦块查看检视器；双击和弦块在和弦库中编辑该和弦；「增加小节」追加乐句；下方曲线节点可拖拽编辑目标。</span>
         <span className="mono">{bars} 小节 · {Math.round(totalTicks / 960)} 拍</span>
       </div>
     </section>

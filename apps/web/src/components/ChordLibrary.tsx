@@ -184,7 +184,8 @@ export function ChordLibrary() {
   const store = useProjectStore();
   const project = store.project;
   const root = store.libraryRoot;
-  const [quality, setQuality] = useState('maj7');
+  const quality = store.libraryQuality;
+  const setQuality = store.setLibraryQuality;
   const [inversion, setInversion] = useState<number | 'auto'>('auto');
   const [family, setFamily] = useState<QualityFamily | 'all'>('all');
   const qualities = useMemo(() => qualitiesForTier(project.tier as Tier), [project.tier]);

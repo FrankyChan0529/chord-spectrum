@@ -208,9 +208,15 @@ export function CurveEditor() {
             />
           </g>
         ))}
-        {store.playing && (
-          <line x1={xOf(store.playheadTick % end, end)} x2={xOf(store.playheadTick % end, end)} y1={PAD_T} y2={HEIGHT - PAD_B} stroke="var(--accent)" strokeWidth={2} />
-        )}
+        <line
+          x1={xOf(store.playheadTick % end, end)}
+          x2={xOf(store.playheadTick % end, end)}
+          y1={PAD_T}
+          y2={HEIGHT - PAD_B}
+          stroke="var(--accent)"
+          strokeWidth={2}
+          opacity={store.playing ? 1 : 0.55}
+        />
       </svg>
       </div>
       <div className="dim" data-tip="金色为明暗 V、红色为张力 T；实线为实际值、虚线为目标值；可横向滚动查看更长乐句">

@@ -452,6 +452,11 @@ input[type='range'] {
   background: var(--v-bright);
   pointer-events: none;
   z-index: 4;
+  opacity: 0.55;
+}
+.audition-playhead.active {
+  opacity: 1;
+  box-shadow: 0 0 5px color-mix(in srgb, var(--v-bright) 65%, transparent);
 }
 .timeline-slot {
   position: absolute;
@@ -566,6 +571,11 @@ input[type='range'] {
   background: var(--accent);
   z-index: 20;
   pointer-events: none;
+  opacity: 0.55;
+}
+.playhead.active {
+  opacity: 1;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 
 /* 旋律卷帘 */
@@ -619,6 +629,15 @@ input[type='range'] {
   display: flex;
   flex-direction: column;
   gap: 5px;
+}
+
+.plan-card.pickable {
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+.plan-card.pickable:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
 }
 
 .plan-chord-btn {
@@ -939,6 +958,15 @@ a.icon-btn {
   background: transparent;
   padding: 0;
   border-radius: 0;
+}
+/* 插件面板标题（含当前小节/推荐定位）吸顶：滚到任意位置都保持可见 */
+.left-dock .panel > h2 {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  margin: -4px -12px 0;
+  padding: 4px 12px 8px;
+  background: var(--bg-panel);
 }
 
 .stage {

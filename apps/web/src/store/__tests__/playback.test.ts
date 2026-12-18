@@ -36,4 +36,26 @@ describe('播放选择状态', () => {
     expect(state.auditionEndTick).toBeNull();
     expect(state.playheadTick).toBe(0);
   });
+
+  it('和弦块「从头试听到此处」同步选区并立即进入播放', () => {
+    useProjectStore.getState().clearAuditionSelection();
+    useProjectStore.getState().playFromStartTo(3840);
+    const state = useProjectStore.getState();
+    expect(state.auditionStartTick).toBe(0);
+    expect(state.auditionEndTick).toBe(3840);
+    expect(state.playing).toBe(true);
+    expect(state.playheadTick).toBe(0);
+    useProjectStore.getState().stop();
+    expect(useProjectStore.getState().playheadTick).toBe(0);
+    useProjectStore.getState().clearAuditionSelection();
+  });
+
+  it('选中已有和弦块时同步和弦库根音与品质', () => {
+    const block = useProjectStore.getState().project.blocks[0]!;
+    useProjectStore.getState().selectBlock(block.id);
+    const state = useProjectStore.getState();
+    expect(state.libraryQuality).toBe(block.chord.quality);
+    expect(state.selectedBlockId).toBe(block.id);
+    useProjectStore.getState().setLibraryQuality('maj7');
+  });
 });

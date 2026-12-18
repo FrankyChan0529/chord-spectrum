@@ -72,6 +72,7 @@ function resetTransient() {
     slotPinned: false,
     inspectedChord: null,
     libraryRoot: 'C',
+    libraryQuality: 'maj7',
     auditionStartTick: 0,
     auditionEndTick: null,
     selectedPitches: [] as number[],
@@ -98,6 +99,7 @@ export const useProjectStore = create<AppState>((set, get) => ({
   slotPinned: false,
   inspectedChord: null,
   libraryRoot: 'C',
+  libraryQuality: 'maj7',
   auditionStartTick: 0,
   auditionEndTick: null,
   selectedPitches: [],
@@ -231,8 +233,8 @@ export const useProjectStore = create<AppState>((set, get) => ({
       activeSlotStart: tick,
       selectedBlockId: block?.id ?? null,
       slotPinned: true,
-      // 单击已有和弦的小节：和弦库根音同步为该和弦根音
-      ...(block ? { libraryRoot: libraryRootForChord(block.chord) } : {}),
+      // 单击已有和弦的小节：和弦库根音/品质同步为该和弦
+      ...(block ? { libraryRoot: libraryRootForChord(block.chord), libraryQuality: block.chord.quality } : {}),
     });
   },
   selectBlock: (id) => {
@@ -241,12 +243,13 @@ export const useProjectStore = create<AppState>((set, get) => ({
       selectedBlockId: id,
       activeSlotStart: block?.startTick ?? get().activeSlotStart,
       slotPinned: true,
-      ...(block ? { libraryRoot: libraryRootForChord(block.chord) } : {}),
+      ...(block ? { libraryRoot: libraryRootForChord(block.chord), libraryQuality: block.chord.quality } : {}),
     });
   },
   inspectChord: (chord, label, source) => set({ inspectedChord: { chord, label, source } }),
   clearInspectedChord: () => set({ inspectedChord: null }),
   setLibraryRoot: (root) => set({ libraryRoot: root }),
+  setLibraryQuality: (quality) => set({ libraryQuality: quality }),
   setAuditionRange: (startTick, endTick) => {
     const project = get().project;
     const total = Math.max(1, trackEndTick(project));
@@ -696,6 +699,13 @@ export const useProjectStore = create<AppState>((set, get) => ({
     const start = Math.max(0, Math.min(get().auditionStartTick, total - 1));
     const end = Math.max(start + 1, Math.min(get().auditionEndTick ?? total, total));
     get().playRange(start, end);
+  },
+
+  playFromStartTo: (endTick) => {
+    const total = Math.max(1, trackEndTick(get().project));
+    const end = Math.max(1, Math.min(total, Math.round(endTick)));
+    set({ auditionStartTick: 0, auditionEndTick: end });
+    get().playRange(0, end);
   },
 
   playMelodyOnly: (withChords = false) => {
