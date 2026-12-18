@@ -35,6 +35,21 @@ export function hasAuditionSelection(startTick: number, endTick: number | null):
   return startTick > 0 || endTick !== null;
 }
 
+/** 把 tick 描述为「第 N 小节 · 第 M 拍」，供时间轴与旋律卷帘共用同一套定位文案。 */
+export function auditionPosition(tick: number, bar: number): string {
+  const barIndex = Math.floor(tick / bar) + 1;
+  const inBar = tick % bar;
+  if (inBar < 1) return `第 ${barIndex} 小节`;
+  const beat = inBar / 960 + 1;
+  return `第 ${barIndex} 小节 · 第 ${Number.isInteger(beat) ? beat : beat.toFixed(1)} 拍`;
+}
+
+/** 试听/定位文案：与时间轴、旋律卷帘的共享选区保持一致。 */
+export function auditionLabel(start: number, end: number | null, bar: number): string {
+  if (end === null) return start > 0 ? `从 ${auditionPosition(start, bar)} 到结尾` : '试听整句';
+  return `${auditionPosition(start, bar)} → ${auditionPosition(end, bar)}`;
+}
+
 /** 88 键钢琴常见音域 A0–C8。 */
 export const PIANO_RANGE: [number, number] = [21, 108];
 

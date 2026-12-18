@@ -209,8 +209,8 @@ export function CurveEditor() {
           </g>
         ))}
         <line
-          x1={xOf(store.playheadTick % end, end)}
-          x2={xOf(store.playheadTick % end, end)}
+          x1={xOf(Math.max(0, Math.min(end, store.playheadTick)), end)}
+          x2={xOf(Math.max(0, Math.min(end, store.playheadTick)), end)}
           y1={PAD_T}
           y2={HEIGHT - PAD_B}
           stroke="var(--accent)"

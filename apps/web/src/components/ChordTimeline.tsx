@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import { barTicks, projectTotalTicks } from '@chordspec/core/project';
@@ -6,7 +6,7 @@ import { analyzeChord, formatChordSymbol, pcOf, qualityById } from '@chordspec/c
 import { scoreChord } from '@chordspec/core/emotion';
 import { BASS_PRESETS, PATTERN_PRESETS } from '@chordspec/core/patterns';
 import { buildTemplateChords, templatesForMode, type ChordTemplateDef } from '@chordspec/core/recommend';
-import { hasAuditionSelection } from '../store/model';
+import { auditionLabel, hasAuditionSelection } from '../store/model';
 import { Icon } from './Icon';
 
 const INVERSION_LABELS = ['原位', '第一转位', '第二转位', '第三转位'];
@@ -108,19 +108,6 @@ function ChordTemplateBar() {
 }
 
 const AUDITION_GRID = 480;
-
-function auditionPosition(tick: number, bar: number): string {
-  const barIndex = Math.floor(tick / bar) + 1;
-  const inBar = tick % bar;
-  if (inBar < 1) return `第 ${barIndex} 小节`;
-  const beat = inBar / 960 + 1;
-  return `第 ${barIndex} 小节 · 第 ${Number.isInteger(beat) ? beat : beat.toFixed(1)} 拍`;
-}
-
-function auditionLabel(start: number, end: number | null, bar: number): string {
-  if (end === null) return start > 0 ? `从 ${auditionPosition(start, bar)} 到结尾` : '试听整句';
-  return `${auditionPosition(start, bar)} → ${auditionPosition(end, bar)}`;
-}
 
 /** 时间轴试听选择标尺：点击设为起点（到结尾），按住拖动选择试听范围（1/8 拍对齐）。 */
 function TimelineAudition({ totalTicks, bar, minWidth }: { totalTicks: number; bar: number; minWidth: number }) {
@@ -311,6 +298,7 @@ export function ChordTimeline() {
   const bar = barTicks(project.timeSignature);
   const totalTicks = Math.max(project.phraseBars * bar, projectTotalTicks(project), bar);
   const bars = Math.ceil(totalTicks / bar);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const sortedBlocks = useMemo(() => [...project.blocks].sort((a, b) => a.startTick - b.startTick), [project.blocks]);
 
   const blockScores = useMemo(() => {
@@ -333,10 +321,24 @@ export function ChordTimeline() {
     return map;
   }, [sortedBlocks, project.key, project.chords.instrumentId]);
 
+  // 与旋律卷帘共享同一播放位置：播放时自动横向滚动，保证定位条可见（参考 Audition 跟播）
+  useEffect(() => {
+    if (!store.playing) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    const x = (store.playheadTick / totalTicks) * el.scrollWidth;
+    if (x < el.scrollLeft + 24 || x > el.scrollLeft + el.clientWidth - 24) {
+      el.scrollLeft = Math.max(0, x - el.clientWidth / 2);
+    }
+  }, [store.playheadTick, store.playing, totalTicks]);
+
+  const selectionStart = Math.min(store.auditionStartTick, totalTicks);
+  const selectionEnd = store.auditionEndTick === null ? totalTicks : Math.min(store.auditionEndTick, totalTicks);
+
   return (
     <section className="panel timeline-panel">
       <TimelineHeader />
-      <div className="timeline-scroll">
+      <div className="timeline-scroll" ref={scrollRef}>
       <TimelineAudition totalTicks={totalTicks} bar={bar} minWidth={Math.max(640, bars * 112)} />
       <div className="timeline" data-testid="chord-timeline" style={{ minWidth: `${Math.max(640, bars * 112)}px` }}>
         {Array.from({ length: bars }, (_, index) => {
@@ -356,6 +358,17 @@ export function ChordTimeline() {
             </button>
           );
         })}
+        {selectionEnd > selectionStart && (
+          <div
+            className="timeline-selection"
+            data-testid="timeline-selection"
+            style={{
+              left: `${(selectionStart / totalTicks) * 100}%`,
+              width: `${((selectionEnd - selectionStart) / totalTicks) * 100}%`,
+            }}
+            data-tip="与旋律卷帘共享的试听/定位选区"
+          />
+        )}
         {sortedBlocks.map((block) => {
           const info = blockScores.get(block.id);
           const left = (block.startTick / totalTicks) * 100;

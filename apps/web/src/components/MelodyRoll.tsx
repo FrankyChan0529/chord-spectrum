@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import { barTicks } from '@chordspec/core/project';
 import {
@@ -11,7 +11,7 @@ import { COLOR_TRAJECTORY_PRESETS } from '@chordspec/core/emotion';
 import { defaultGeneratorConfig } from '@chordspec/core/project';
 import type { MelodyPresetId, NoteEvent } from '@chordspec/core/project';
 import { pitchToNoteName, prefersFlats } from '@chordspec/core/theory';
-import { MELODY_GRID, melodyCellOccupied, trackEndTick } from '../store/model';
+import { MELODY_GRID, auditionLabel, hasAuditionSelection, melodyCellOccupied, trackEndTick } from '../store/model';
 import { Icon } from './Icon';
 
 const RANGE_OPTIONS: { label: string; value: [number, number] }[] = [
@@ -204,6 +204,9 @@ export function MelodyRoll() {
           为旋律配和弦
         </button>
         <div className="spacer" />
+        <span className="chip mono" data-tip="与和弦时间轴共享的试听/定位选区：点击卷帘上方定位尺可设置，也可在上方时间轴标尺拖动">
+          定位 {auditionLabel(store.auditionStartTick, store.auditionEndTick, bar)}
+        </span>
         <button
           className="icon-btn"
           onClick={() => store.addPhraseBars(1)}
@@ -400,6 +403,71 @@ function RollNote({ note, role, totalTicks, preferFlats, draftDuration, onDelete
   );
 }
 
+/** 旋律定位尺：与和弦时间轴的试听标尺读写同一份选区与播放头（参考 Audition 的时间尺）。 */
+function MelodyRuler({ totalTicks, bar, rollWidth }: { totalTicks: number; bar: number; rollWidth: number }) {
+  const store = useProjectStore();
+  const dragRef = useRef<{ pointerId: number; anchor: number } | null>(null);
+  const tickAt = (event: React.PointerEvent<HTMLDivElement>): number => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    return Math.max(0, Math.min(totalTicks, Math.round((ratio * totalTicks) / MELODY_GRID) * MELODY_GRID));
+  };
+  const handleDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const tick = tickAt(event);
+    dragRef.current = { pointerId: event.pointerId, anchor: tick };
+    store.setAuditionRange(tick, null);
+  };
+  const handleMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const tick = tickAt(event);
+    if (tick > drag.anchor) store.setAuditionRange(drag.anchor, tick);
+    else if (tick < drag.anchor) store.setAuditionRange(tick, drag.anchor);
+    else store.setAuditionRange(drag.anchor, null);
+  };
+  const handleUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  };
+  const start = Math.min(store.auditionStartTick, Math.max(0, totalTicks - 1));
+  const end = store.auditionEndTick === null ? null : Math.min(store.auditionEndTick, totalTicks);
+  const left = (start / totalTicks) * 100;
+  const width = end === null ? Math.max(0, 100 - left) : Math.max(0.8, ((end - start) / totalTicks) * 100);
+  const bars = Math.max(1, Math.ceil(totalTicks / bar));
+  return (
+    <div className="melody-audition" style={{ width: `${rollWidth}px`, minWidth: '100%' }}>
+      <div
+        className="audition-track"
+        data-testid="melody-audition-track"
+        data-tip="旋律定位尺：单击设为试听/定位起点（播放到结尾），按住拖动选择范围；与上方和弦时间轴标尺同步，双击空白处清除"
+        onPointerDown={handleDown}
+        onPointerMove={handleMove}
+        onPointerUp={handleUp}
+        onPointerCancel={handleUp}
+        onDoubleClick={(event) => {
+          event.preventDefault();
+          if (hasAuditionSelection(store.auditionStartTick, store.auditionEndTick)) store.clearAuditionSelection();
+        }}
+      >
+        {Array.from({ length: bars }, (_, index) => (
+          <span key={index} className="audition-bar" style={{ left: `${((index * bar) / totalTicks) * 100}%` }}>{index + 1}</span>
+        ))}
+        <div className="audition-selection" style={{ left: `${left}%`, width: `${width}%` }} />
+        <div className="audition-start-handle" style={{ left: `${left}%` }} />
+        <div
+          className={`audition-playhead${store.playing ? ' active' : ''}`}
+          style={{ left: `calc(${Math.max(0, Math.min(100, (store.playheadTick / totalTicks) * 100))}% - 0.5px)` }}
+        />
+      </div>
+    </div>
+  );
+}
+
 function MelodyRollGrid({ notes, roleById, totalTicks, bar, rollWidth, preferFlats }: MelodyRollGridProps) {
   const deleteNote = useProjectStore((state) => state.deleteMelodyNote);
   const paintCells = useProjectStore((state) => state.paintMelodyCells);
@@ -407,11 +475,25 @@ function MelodyRollGrid({ notes, roleById, totalTicks, bar, rollWidth, preferFla
   const previewSingle = useProjectStore((state) => state.previewSingle);
   const playing = useProjectStore((state) => state.playing);
   const playheadTick = useProjectStore((state) => state.playheadTick);
+  const auditionStart = useProjectStore((state) => state.auditionStartTick);
+  const auditionEnd = useProjectStore((state) => state.auditionEndTick);
   const [pending, setPending] = useState<RollCell[]>([]);
   const [resizeDraft, setResizeDraft] = useState<{ id: string; durationTicks: number } | null>(null);
   const [hover, setHover] = useState<RollHover | null>(null);
   const strokeRef = useRef<StrokeState | null>(null);
   const resizeRef = useRef<ResizeState | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  // 与和弦时间轴共享播放位置：播放时自动横向滚动保持定位条可见
+  useEffect(() => {
+    if (!playing) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    const x = (Math.min(playheadTick, totalTicks) / totalTicks) * el.scrollWidth;
+    if (x < el.scrollLeft + 24 || x > el.scrollLeft + el.clientWidth - 24) {
+      el.scrollLeft = Math.max(0, x - el.clientWidth / 2);
+    }
+  }, [playheadTick, playing, totalTicks]);
 
   const showHover = (svg: SVGSVGElement, clientX: number, clientY: number, cell: RollCell, detail?: string) => {
     const pos = hoverOffset(svg, clientX, clientY);
@@ -496,77 +578,95 @@ function MelodyRollGrid({ notes, roleById, totalTicks, bar, rollWidth, preferFla
   };
 
   const hoverCell = hover && hover.tick < totalTicks ? hover : null;
+  const playheadPct = Math.max(0, Math.min(100, (Math.min(playheadTick, totalTicks) / totalTicks) * 100));
+  const selStart = Math.min(auditionStart, totalTicks);
+  const selEnd = auditionEnd === null ? totalTicks : Math.min(auditionEnd, totalTicks);
 
   return (
-    <div className="roll-scroll">
-      <svg
-        className="roll"
-        viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-        data-testid="melody-roll"
-        preserveAspectRatio="none"
-        style={{ width: `${rollWidth}px`, minWidth: '100%' }}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={(event) => finishInteraction(event, true)}
-        onPointerCancel={(event) => finishInteraction(event, false)}
-        onPointerLeave={handlePointerLeave}
-      >
-        <RollBackground totalTicks={totalTicks} bar={bar} />
-        {hoverCell && (
-          <rect
-            x={(hoverCell.tick / totalTicks) * VIEW_W}
-            y={PAD_TOP + (HIGH_PITCH - hoverCell.pitch) * ROW_H}
-            width={Math.max(3, (MELODY_GRID / totalTicks) * VIEW_W)}
-            height={ROW_H}
-            fill="var(--accent)"
-            fillOpacity={0.16}
+    <div className="roll-scroll" ref={scrollRef}>
+      <div className="roll-inner" style={{ width: `${rollWidth}px`, minWidth: '100%' }}>
+        <MelodyRuler totalTicks={totalTicks} bar={bar} rollWidth={rollWidth} />
+        <svg
+          className="roll"
+          viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+          data-testid="melody-roll"
+          preserveAspectRatio="none"
+          style={{ width: `${rollWidth}px`, minWidth: '100%' }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={(event) => finishInteraction(event, true)}
+          onPointerCancel={(event) => finishInteraction(event, false)}
+          onPointerLeave={handlePointerLeave}
+        >
+          <RollBackground totalTicks={totalTicks} bar={bar} />
+          {selEnd > selStart && (
+            <rect
+              x={(selStart / totalTicks) * VIEW_W}
+              y={0}
+              width={((selEnd - selStart) / totalTicks) * VIEW_W}
+              height={VIEW_H}
+              fill="var(--accent)"
+              fillOpacity={0.1}
+              pointerEvents="none"
+            />
+          )}
+          {hoverCell && (
+            <rect
+              x={(hoverCell.tick / totalTicks) * VIEW_W}
+              y={PAD_TOP + (HIGH_PITCH - hoverCell.pitch) * ROW_H}
+              width={Math.max(3, (MELODY_GRID / totalTicks) * VIEW_W)}
+              height={ROW_H}
+              fill="var(--accent)"
+              fillOpacity={0.16}
+              stroke="var(--accent)"
+              strokeOpacity={0.7}
+              strokeWidth={1}
+              pointerEvents="none"
+            />
+          )}
+          {notes.map((note) => (
+            <RollNote
+              key={note.id}
+              note={note}
+              role={roleById.get(note.id)}
+              totalTicks={totalTicks}
+              preferFlats={preferFlats}
+              draftDuration={resizeDraft?.id === note.id ? resizeDraft.durationTicks : undefined}
+              onDelete={deleteNote}
+              onResizeStart={startResize}
+            />
+          ))}
+          {pending.map((cell) => {
+            const x = (cell.tick / totalTicks) * VIEW_W;
+            const y = PAD_TOP + (HIGH_PITCH - cell.pitch) * ROW_H;
+            return (
+              <g key={`draft-${cell.tick}`} pointerEvents="none">
+                <rect
+                  x={x}
+                  y={y}
+                  width={Math.max(5, (MELODY_GRID / totalTicks) * VIEW_W - 1)}
+                  height={Math.max(4, ROW_H - 0.5)}
+                  rx={2}
+                  fill="var(--melody-strong)"
+                  fillOpacity={0.55}
+                  stroke="var(--melody)"
+                  strokeWidth={1}
+                />
+              </g>
+            );
+          })}
+          <line
+            x1={(playheadPct / 100) * VIEW_W}
+            x2={(playheadPct / 100) * VIEW_W}
+            y1={0}
+            y2={VIEW_H}
             stroke="var(--accent)"
-            strokeOpacity={0.7}
-            strokeWidth={1}
+            strokeWidth={2}
+            opacity={playing ? 1 : 0.55}
             pointerEvents="none"
           />
-        )}
-        {notes.map((note) => (
-          <RollNote
-            key={note.id}
-            note={note}
-            role={roleById.get(note.id)}
-            totalTicks={totalTicks}
-            preferFlats={preferFlats}
-            draftDuration={resizeDraft?.id === note.id ? resizeDraft.durationTicks : undefined}
-            onDelete={deleteNote}
-            onResizeStart={startResize}
-          />
-        ))}
-        {pending.map((cell) => {
-          const x = (cell.tick / totalTicks) * VIEW_W;
-          const y = PAD_TOP + (HIGH_PITCH - cell.pitch) * ROW_H;
-          return (
-            <g key={`draft-${cell.tick}`} pointerEvents="none">
-              <rect
-                x={x}
-                y={y}
-                width={Math.max(5, (MELODY_GRID / totalTicks) * VIEW_W - 1)}
-                height={Math.max(4, ROW_H - 0.5)}
-                rx={2}
-                fill="var(--melody-strong)"
-                fillOpacity={0.55}
-                stroke="var(--melody)"
-                strokeWidth={1}
-              />
-            </g>
-          );
-        })}
-        <line
-          x1={((playheadTick % totalTicks) / totalTicks) * VIEW_W}
-          x2={((playheadTick % totalTicks) / totalTicks) * VIEW_W}
-          y1={0}
-          y2={VIEW_H}
-          stroke="var(--accent)"
-          strokeWidth={2}
-          opacity={playing ? 1 : 0.55}
-        />
-      </svg>
+        </svg>
+      </div>
       {hover && (
         <div className="roll-hover-badge" data-testid="melody-roll-pitch" style={{ left: hover.left, top: hover.top }}>
           {pitchToNoteName(hover.pitch, preferFlats)}

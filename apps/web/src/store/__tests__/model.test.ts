@@ -19,6 +19,8 @@ import {
   libraryRootForChord,
   hasAuditionSelection,
   octaveShiftedRange,
+  auditionLabel,
+  auditionPosition,
 } from '../model';
 import { barTicks } from '@chordspec/core/project';
 import { createChord } from '@chordspec/core/theory';
@@ -146,6 +148,15 @@ describe('web 工作台模型辅助', () => {
     // 空白项目写入第 1 小节后，未选中状态下目标推进到第 2 小节
     const after = applyChordAtTick(blank, 0, barTicks(blank.timeSignature), createChord('C', 'maj7')).project;
     expect(resolveQuickAddTick(after, false, 0)).toBe(3840);
+  });
+
+  it('时间轴与旋律卷帘共用同一套定位文案', () => {
+    const bar = 3840;
+    expect(auditionLabel(0, null, bar)).toBe('试听整句');
+    expect(auditionLabel(0, 3840, bar)).toBe('第 1 小节 → 第 2 小节');
+    expect(auditionPosition(3840, bar)).toBe('第 2 小节');
+    expect(auditionPosition(4800, bar)).toBe('第 2 小节 · 第 2 拍');
+    expect(auditionLabel(7680, null, bar)).toBe('从 第 3 小节 到结尾');
   });
 
   it('空白项目与槽位写入、自动排列', () => {

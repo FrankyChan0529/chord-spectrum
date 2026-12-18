@@ -458,6 +458,27 @@ input[type='range'] {
   opacity: 1;
   box-shadow: 0 0 5px color-mix(in srgb, var(--v-bright) 65%, transparent);
 }
+/* 与旋律卷帘共享的试听/定位选区：两块图示同时高亮 */
+.timeline-selection {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border-left: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  border-right: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  pointer-events: none;
+  z-index: 1;
+}
+.melody-audition {
+  padding: 0 0 3px;
+}
+.melody-audition .audition-track {
+  height: 22px;
+  border-radius: 6px 6px 0 0;
+}
+.roll-inner {
+  position: relative;
+}
 .timeline-slot {
   position: absolute;
   top: 0;
