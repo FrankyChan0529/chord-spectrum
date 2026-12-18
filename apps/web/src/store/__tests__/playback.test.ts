@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { useProjectStore } from '../projectStore';
+import { useUiStore } from '../uiStore';
 
 describe('播放选择状态', () => {
   it('playRange 同步进入播放状态，stop 回到选择起点', () => {
@@ -113,5 +114,24 @@ describe('播放选择状态', () => {
     useProjectStore.getState().setActiveSlot(3840);
     expect(useProjectStore.getState().recommendAutoMode).toBe('next');
     useProjectStore.setState({ recommendations: [], recommendStale: false });
+  });
+
+  it('单步推荐页选中小节即自动推荐，整句方案页不覆盖候选', () => {
+    useUiStore.setState({ leftPlugin: 'recommend', recommendTab: 'single', leftCollapsed: false });
+    useProjectStore.getState().loadStarterProject();
+    useProjectStore.setState({ recommendations: [], plans: [], recMode: 'none', recommendStale: false });
+    useProjectStore.getState().setActiveSlot(3840);
+    const state = useProjectStore.getState();
+    expect(state.recommendations.length).toBeGreaterThan(0);
+    expect(state.recMode).toBe('next');
+    expect(state.recommendStale).toBe(false);
+
+    // 整句方案页签下选中小节不自动覆盖候选
+    useUiStore.setState({ recommendTab: 'plans' });
+    useProjectStore.setState({ recommendations: [], recMode: 'none', recommendStale: false });
+    useProjectStore.getState().setActiveSlot(7680);
+    expect(useProjectStore.getState().recommendations.length).toBe(0);
+
+    useUiStore.setState({ leftPlugin: 'recognize', recommendTab: 'single' });
   });
 });

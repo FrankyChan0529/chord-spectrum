@@ -119,9 +119,9 @@ export interface AppState {
   toggleCurveEditMode: () => void;
 
   runOpeningRecommendations: () => void;
-  runNextRecommendations: () => void;
-  /** 按当前选中小节自动选择首和弦/续接算法并给出推荐。 */
-  runSlotRecommendations: () => void;
+  runNextRecommendations: (silent?: boolean) => void;
+  /** 按当前选中小节自动选择首和弦/续接算法并给出推荐；silent 时不弹警告提示。 */
+  runSlotRecommendations: (options?: { silent?: boolean }) => void;
   /** 把当前选中小节设为/取消关键小节（与首和弦等价，参与乐句切分）。 */
   toggleKeyBar: () => void;
   setRecommendFocus: (focus: 'balanced' | 'curve' | 'melody' | 'connection' | 'novelty') => void;

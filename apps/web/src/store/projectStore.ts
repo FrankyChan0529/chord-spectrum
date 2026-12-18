@@ -26,6 +26,7 @@ import { generateMelody, evaluateMelodyFit } from '@chordspec/core/melody';
 import { arrangeProject, fillAccompaniment } from '@chordspec/core/patterns';
 import { WebAudioEngine } from '@chordspec/audio';
 import type { AppState, ToastMessage } from './types';
+import { useUiStore } from './uiStore';
 import {
   applyChordAtTick,
   applyChordTemplate as applyChordTemplateModel,
@@ -56,6 +57,19 @@ import {
 
 const engine = new WebAudioEngine();
 let toastCounter = 0;
+
+/**
+ * 单步推荐页选中小节即自动推荐：只在推荐插件处于「单步推荐」页签时执行，
+ * 避免覆盖整句方案或打扰其它插件的操作；结果与手动点击时完全一致（静默，不弹警告）。
+ */
+function autoRecommendIfSingleTab(slotStart: number) {
+  const ui = useUiStore.getState();
+  if (ui.leftCollapsed || ui.leftPlugin !== 'recommend' || ui.recommendTab !== 'single') return;
+  const state = useProjectStore.getState();
+  const upToDate = state.recommendSlotStart === slotStart && state.recommendations.length > 0 && !state.recommendStale;
+  if (upToDate) return;
+  state.runSlotRecommendations({ silent: true });
+}
 
 function computeRecognition(project: Project, pitches: number[]) {
   if (pitches.length === 0) return null;
@@ -267,6 +281,7 @@ export const useProjectStore = create<AppState>((set, get) => ({
       // 单击已有和弦的小节：和弦库根音/品质同步为该和弦
       ...(block ? { libraryRoot: libraryRootForChord(block.chord), libraryQuality: block.chord.quality } : {}),
     });
+    autoRecommendIfSingleTab(slot.start);
   },
   selectBlock: (id) => {
     const block = id ? get().project.blocks.find((item) => item.id === id) ?? null : null;
@@ -282,6 +297,7 @@ export const useProjectStore = create<AppState>((set, get) => ({
       recommendStale: hasResults ? true : get().recommendStale,
       ...(block ? { libraryRoot: libraryRootForChord(block.chord), libraryQuality: block.chord.quality } : {}),
     });
+    autoRecommendIfSingleTab(slot.start);
   },
   inspectChord: (chord, label, source) => set({ inspectedChord: { chord, label, source } }),
   clearInspectedChord: () => set({ inspectedChord: null }),
@@ -556,7 +572,7 @@ export const useProjectStore = create<AppState>((set, get) => ({
     });
   },
 
-  runNextRecommendations: () => {
+  runNextRecommendations: (silent = false) => {
     const state = get();
     const project = state.project;
     // 推荐槽位 = 当前选中的小节/和弦块（上下文取自同一乐句内、它前面的和弦）
@@ -581,13 +597,13 @@ export const useProjectStore = create<AppState>((set, get) => ({
       plans: [],
       recommendStale: false,
     });
-    if (result.warning) get().showToast(result.warning);
+    if (result.warning && !silent) get().showToast(result.warning);
   },
 
-  runSlotRecommendations: () => {
+  runSlotRecommendations: (options = {}) => {
     const project = get().project;
     const slot = recommendSlotFor(project, get().activeSlotStart);
-    if (slot.hasPrev) get().runNextRecommendations();
+    if (slot.hasPrev) get().runNextRecommendations(options.silent ?? false);
     else get().runOpeningRecommendations();
   },
 

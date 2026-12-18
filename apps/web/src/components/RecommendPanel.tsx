@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useProjectStore } from '../store/projectStore';
+import { useUiStore, type RecommendTab } from '../store/uiStore';
 import { formatChordSymbol } from '@chordspec/core/theory';
 import { barTicks } from '@chordspec/core/project';
 import type { PlanResult, Recommendation } from '@chordspec/core/recommend';
 import { inspectChordOption } from '../store/inspect';
 
-type RecommendTab = 'single' | 'plans';
 type Focus = 'balanced' | 'curve' | 'melody' | 'connection' | 'novelty';
 
 const FOCUS_OPTIONS: { id: Focus; label: string; hint: string }[] = [
@@ -143,17 +143,28 @@ function PlanResultCard({
 export function RecommendPanel() {
   const store = useProjectStore();
   const { recommendations, plans, recMode, recommendStale, recommendFocus } = store;
-  const [tab, setTab] = useState<RecommendTab>('single');
+  const tab = useUiStore((state) => state.recommendTab);
+  const setTab = useUiStore((state) => state.setRecommendTab);
   const bar = barTicks(store.project.timeSignature);
   const slotBar = Math.floor(store.recommendSlotStart / bar) + 1;
   const autoOpening = store.recommendAutoMode === 'opening';
   const slotIsKeyBar = (store.project.phraseKeyBars ?? []).includes(slotBar - 1);
   const runSlotRecommendations = store.runSlotRecommendations;
-  // 单步推荐不提示「上下文已变化」：项目一改就按最新上下文静默重算
+  const primedRef = useRef(false);
+  // 单步推荐不提示「上下文已变化」：项目一改就按最新上下文静默重算；
+  // 打开单步推荐页时若还没有候选，也自动为当前小节补一次推荐。
   useEffect(() => {
-    if (tab !== 'single' || !recommendStale || recommendations.length === 0) return;
-    if (recMode !== 'opening' && recMode !== 'next') return;
-    runSlotRecommendations();
+    if (tab !== 'single') {
+      primedRef.current = false;
+      return;
+    }
+    if (recommendations.length > 0) {
+      if (recommendStale && (recMode === 'opening' || recMode === 'next')) runSlotRecommendations({ silent: true });
+      return;
+    }
+    if (primedRef.current) return;
+    primedRef.current = true;
+    runSlotRecommendations({ silent: true });
   }, [tab, recommendStale, recommendations.length, recMode, runSlotRecommendations]);
   const hint =
     recMode === 'opening' ? `首和弦推荐（第 ${slotBar} 小节）` :
@@ -227,9 +238,7 @@ export function RecommendPanel() {
                 </>
               )}
             </div>
-            <div className="row tight" role="group" aria-label="单步推荐">
-              <button onClick={() => run('single', store.runSlotRecommendations)} data-tip="按当前选中小节自动判断首和弦/续接并推荐 Top 5">推荐此小节</button>
-            </div>
+            <div className="dim small">选中小节后自动给出 Top 5 候选，无需手动触发；点击空白小节可从该处续写。</div>
           </>
         ) : (
           <div className="row tight" role="group" aria-label="整句生成与重配">
