@@ -289,6 +289,35 @@ input[type='range'] {
   border-color: var(--accent);
 }
 
+.inspector-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  margin-top: 2px;
+  border-top: 1px solid var(--border);
+}
+.inspector-section:first-of-type {
+  border-top: none;
+  padding-top: 0;
+}
+.inspector-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.inspector-compare {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.candidate-inspector {
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+  border-radius: 8px;
+  padding: 10px 8px;
+  border-top-color: var(--border-strong);
+}
 .candidate-head {
   display: flex;
   align-items: baseline;

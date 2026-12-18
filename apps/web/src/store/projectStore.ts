@@ -67,6 +67,7 @@ function resetTransient() {
     selectedBlockId: null,
     activeSlotStart: 0,
     slotPinned: false,
+    inspectedChord: null,
     selectedPitches: [] as number[],
     recognition: null,
     recMode: 'none' as const,
@@ -87,6 +88,7 @@ export const useProjectStore = create<AppState>((set, get) => ({
   selectedBlockId: null,
   activeSlotStart: 0,
   slotPinned: false,
+  inspectedChord: null,
   selectedPitches: [],
   recognition: null,
   recMode: 'none',
@@ -215,6 +217,8 @@ export const useProjectStore = create<AppState>((set, get) => ({
     const block = id ? get().project.blocks.find((item) => item.id === id) ?? null : null;
     set({ selectedBlockId: id, activeSlotStart: block?.startTick ?? get().activeSlotStart, slotPinned: true });
   },
+  inspectChord: (chord, label, source) => set({ inspectedChord: { chord, label, source } }),
+  clearInspectedChord: () => set({ inspectedChord: null }),
 
   togglePitch: (pitch) => {
     const state = get();

@@ -18,6 +18,7 @@ import { voicingCandidates } from '@chordspec/core/voicing';
 import { rankRootQualities, type RootQualityOption } from '@chordspec/core/recommend';
 import { barTicks } from '@chordspec/core/project';
 import { resolveQuickAddTick } from '../store/model';
+import { inspectChordOption } from '../store/inspect';
 import { Icon } from './Icon';
 
 const ROOTS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -100,9 +101,10 @@ interface ReferenceProps {
   onPick: (qualityId: string) => void;
   onPreview: (chord: ChordSymbol) => void;
   onQuickAdd: (qualityId: string) => void;
+  onInspect: (chord: ChordSymbol, label: string) => void;
 }
 
-function ReferenceList({ options, activeQuality, onPick, onPreview, onQuickAdd }: ReferenceProps) {
+function ReferenceList({ options, activeQuality, onPick, onPreview, onQuickAdd, onInspect }: ReferenceProps) {
   return (
     <div className="ref-list" data-testid="root-quality-reference">
       {options.map((option, index) => (
@@ -110,8 +112,11 @@ function ReferenceList({ options, activeQuality, onPick, onPreview, onQuickAdd }
           <button
             type="button"
             className="ref-main"
-            data-tip={`参考 ${index + 1}：单击选择 ${formatChordSymbol(option.chord)}；双击添加到首个空小节或选中小节；参考分 ${option.score}`}
-            onClick={() => onPick(option.qualityId)}
+            data-tip={`参考 ${index + 1}：单击选择并在检视器分析 ${formatChordSymbol(option.chord)}；双击添加到首个空小节或选中小节；参考分 ${option.score}`}
+            onClick={() => {
+              onPick(option.qualityId);
+              onInspect(option.chord, `参考 ${index + 1}`);
+            }}
             onDoubleClick={() => onQuickAdd(option.qualityId)}
           >
             <span className="ref-head">
@@ -140,9 +145,10 @@ interface QualityGridProps {
   activeQuality: string;
   onPick: (qualityId: string) => void;
   onQuickAdd: (qualityId: string) => void;
+  onInspect: (chord: ChordSymbol, label: string) => void;
 }
 
-function QualityGrid({ options, activeQuality, onPick, onQuickAdd }: QualityGridProps) {
+function QualityGrid({ options, activeQuality, onPick, onQuickAdd, onInspect }: QualityGridProps) {
   return (
     <div className="quality-grid" data-testid="root-quality-list">
       {options.map(({ quality, chord }) => (
@@ -150,8 +156,11 @@ function QualityGrid({ options, activeQuality, onPick, onQuickAdd }: QualityGrid
           key={quality.id}
           type="button"
           className={`quality-item${activeQuality === quality.id ? ' active' : ''}`}
-          data-tip={`${formatChordSymbol(chord)} · ${FAMILY_LABELS[quality.family] ?? quality.family}${quality.tier === 'advanced' ? ' · 高阶色彩' : ''}；双击快速添加`}
-          onClick={() => onPick(quality.id)}
+          data-tip={`${formatChordSymbol(chord)} · ${FAMILY_LABELS[quality.family] ?? quality.family}${quality.tier === 'advanced' ? ' · 高阶色彩' : ''}；单击在检视器分析，双击快速添加`}
+          onClick={() => {
+            onPick(quality.id);
+            onInspect(chord, `${FAMILY_LABELS[quality.family] ?? quality.family} · ${formatChordSymbol(chord)}`);
+          }}
           onDoubleClick={() => onQuickAdd(quality.id)}
         >
           <span className="chord-name" style={{ fontSize: 14 }}>{formatChordSymbol(chord)}</span>
@@ -276,7 +285,14 @@ export function ChordLibrary() {
       </div>
       <RootPiano rootPc={chord.rootPc} chordTonePcs={chordTonePcs} onPick={pickRootPc} />
       <div className="section-title">Top 3 参考（{prettyNote(root)} 根音 · 调性/上下文排序）</div>
-      <ReferenceList options={ranked} activeQuality={activeQuality} onPick={setQuality} onPreview={previewChordVoicing} onQuickAdd={quickAdd} />
+      <ReferenceList
+        options={ranked}
+        activeQuality={activeQuality}
+        onPick={setQuality}
+        onPreview={previewChordVoicing}
+        onQuickAdd={quickAdd}
+        onInspect={(target, label) => inspectChordOption(target, label, 'reference')}
+      />
       <div className="section-title">该根音和弦列表（{visibleQualities.length} / {qualities.length}）</div>
       <div className="family-filter" role="group" aria-label="和弦类别筛选">
         <button
@@ -299,7 +315,13 @@ export function ChordLibrary() {
           </button>
         ))}
       </div>
-      <QualityGrid options={options} activeQuality={activeQuality} onPick={setQuality} onQuickAdd={quickAdd} />
+      <QualityGrid
+        options={options}
+        activeQuality={activeQuality}
+        onPick={setQuality}
+        onQuickAdd={quickAdd}
+        onInspect={(target, label) => inspectChordOption(target, label, 'library')}
+      />
       <label className="field">
         转位
         <select

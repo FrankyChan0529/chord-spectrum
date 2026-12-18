@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import { chordPcs, formatChordSymbol, pitchToNoteName, qualityById, withPrettyAccidentals, type ChordSymbol } from '@chordspec/core/theory';
+import { inspectChordOption } from '../store/inspect';
 
 const WHITE_PCS = new Set([0, 2, 4, 5, 7, 9, 11]);
 // 两八度 C3–B4（14 白键 + 10 黑键），适配 312px 侧栏宽度并保留常用识别音区
@@ -144,8 +145,11 @@ export function RecognitionPanel() {
                 key={`${candidate.chord.rootPc}-${candidate.chord.quality}-${index}`}
                 className={`candidate pickable${isPicked ? ' picked selected' : ''}`}
                 data-testid={`recognition-candidate-${index}`}
-                data-tip="点击选中该候选：钢琴键盘上以蓝点标出它的和弦音"
-                onClick={() => setPickedIndex(index)}
+                data-tip="点击选中该候选：键盘蓝点标出和弦音，并在右侧检视器分析、与当前小节和弦对比"
+                onClick={() => {
+                  setPickedIndex(index);
+                  inspectChordOption(candidate.chord, `识别候选 ${index + 1}`, 'recognition');
+                }}
               >
                 <div className="candidate-head">
                   <div>

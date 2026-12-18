@@ -19,6 +19,13 @@ export interface ToastMessage {
   kind: 'info' | 'success' | 'error';
 }
 
+/** 在检视器中临时分析的左栏和弦选项（不写入项目，用于与当前小节和弦对比）。 */
+export interface InspectedChord {
+  chord: ChordSymbol;
+  label: string;
+  source: 'recognition' | 'reference' | 'library';
+}
+
 export interface AppState {
   project: Project;
   past: Project[];
@@ -27,6 +34,7 @@ export interface AppState {
   activeSlotStart: number;
   /** 用户是否显式选中小节/和弦块（用于双击快速添加时区分「选中小节」与「首个空小节」） */
   slotPinned: boolean;
+  inspectedChord: InspectedChord | null;
   selectedPitches: number[];
   recognition: RecognitionResult | null;
   recMode: RecMode;
@@ -59,6 +67,8 @@ export interface AppState {
   addPhraseBars: (count?: number) => void;
   setActiveSlot: (tick: number) => void;
   selectBlock: (id: string | null) => void;
+  inspectChord: (chord: ChordSymbol, label: string, source: InspectedChord['source']) => void;
+  clearInspectedChord: () => void;
 
   togglePitch: (pitch: number) => void;
   clearPitches: () => void;
