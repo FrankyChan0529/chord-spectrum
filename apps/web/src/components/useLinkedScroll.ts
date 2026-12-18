@@ -47,3 +47,43 @@ export function useLinkedScroll(ref: RefObject<HTMLDivElement | null>, totalTick
     setLinkedTick(el.scrollLeft >= max - 2 ? totalTicks : Math.round((el.scrollLeft / el.scrollWidth) * totalTicks));
   };
 }
+
+/**
+ * 播放跟播：播放头离开可视区时把它居中。
+ * 用户一旦手动滚动（拖动条子、滚轮、触控板）就暂停跟播 1.6 秒，
+ * 否则跟播每一帧都会把滚动位置抢回去，造成条子闪烁与定位错乱。
+ */
+export function usePlayheadFollow(
+  ref: RefObject<HTMLDivElement | null>,
+  playheadTick: number,
+  totalTicks: number,
+  playing: boolean,
+) {
+  const pauseUntil = useRef(0);
+  const lastFollow = useRef<{ value: number; at: number } | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const onScroll = () => {
+      const record = lastFollow.current;
+      // 刚由跟播写入的位置：忽略，不当作手动滚动
+      if (record && performance.now() - record.at <= 160 && Math.abs(el.scrollLeft - record.value) <= 2) return;
+      lastFollow.current = null;
+      pauseUntil.current = Date.now() + 1600;
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, [ref]);
+  useEffect(() => {
+    if (!playing) return;
+    const el = ref.current;
+    if (!el || totalTicks <= 0) return;
+    if (Date.now() < pauseUntil.current) return;
+    const x = (Math.min(playheadTick, totalTicks) / totalTicks) * el.scrollWidth;
+    if (x >= el.scrollLeft + 24 && x <= el.scrollLeft + el.clientWidth - 24) return;
+    const target = Math.max(0, Math.min(el.scrollWidth - el.clientWidth, x - el.clientWidth / 2));
+    if (Math.abs(el.scrollLeft - target) <= 2) return;
+    lastFollow.current = { value: target, at: performance.now() };
+    el.scrollLeft = target;
+  }, [playheadTick, playing, totalTicks, ref]);
+}

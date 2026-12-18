@@ -2,15 +2,26 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import { barTicks } from '@chordspec/core/project';
-import { analyzeChord, formatChordSymbol, pcOf, qualityById } from '@chordspec/core/theory';
+import { analyzeChord, formatChordSymbol, pcOf, pitchToNoteName, prefersFlats, qualityById } from '@chordspec/core/theory';
 import { scoreChord } from '@chordspec/core/emotion';
 import { BASS_PRESETS, PATTERN_PRESETS } from '@chordspec/core/patterns';
 import { buildTemplateChords, templatesForMode, type ChordTemplateDef } from '@chordspec/core/recommend';
 import { auditionLabel, hasAuditionSelection, viewTotalTicks } from '../store/model';
-import { useLinkedScroll } from './useLinkedScroll';
+import { useLinkedScroll, usePlayheadFollow } from './useLinkedScroll';
 import { Icon } from './Icon';
 
 const INVERSION_LABELS = ['原位', '第一转位', '第二转位', '第三转位'];
+
+/** 时间轴每小节宽度：与旋律卷帘一致（192px/小节），两处内容总宽相同，横向滚动才能同步到底。 */
+const BAR_WIDTH = 192;
+
+/** 情绪标签文案：把 V/T 分值换成两个短词，供和弦块在富余空间里直接展示。 */
+function emotionWords(v: number, t: number): { valence: string; tension: string } {
+  return {
+    valence: v >= 62 ? '明亮' : v >= 42 ? '中性' : '暗淡',
+    tension: t >= 62 ? '张力强' : t >= 40 ? '张力适中' : '张力低',
+  };
+}
 
 /** 根据块的 voicing.inversion（或实际最低音）推导转位标签，用于时间轴提示。 */
 function blockInversionLabel(block: { chord: { rootPc: number; quality: string }; voicing: { inversion: number | 'auto' }; notes: { pitch: number }[] }): string {
@@ -229,7 +240,7 @@ function TimelineRulerRow({
         pull(ruler, grid, byRuler);
       }}
     >
-      <TimelineAudition totalTicks={totalTicks} bar={bar} minWidth={Math.max(640, bars * 112)} />
+      <TimelineAudition totalTicks={totalTicks} bar={bar} minWidth={Math.max(640, bars * BAR_WIDTH)} />
     </div>
   );
 }
@@ -361,6 +372,7 @@ export function ChordTimeline() {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const reportScroll = useLinkedScroll(scrollRef, totalTicks);
   const sortedBlocks = useMemo(() => [...project.blocks].sort((a, b) => a.startTick - b.startTick), [project.blocks]);
+  const useFlats = prefersFlats(project.key);
 
   const blockScores = useMemo(() => {
     const map = new Map<string, { roman: string; v: number; t: number }>();
@@ -383,15 +395,7 @@ export function ChordTimeline() {
   }, [sortedBlocks, project.key, project.chords.instrumentId]);
 
   // 与旋律卷帘共享同一播放位置：播放时自动横向滚动，保证定位条可见（参考 Audition 跟播）
-  useEffect(() => {
-    if (!store.playing) return;
-    const el = scrollRef.current;
-    if (!el) return;
-    const x = (store.playheadTick / totalTicks) * el.scrollWidth;
-    if (x < el.scrollLeft + 24 || x > el.scrollLeft + el.clientWidth - 24) {
-      el.scrollLeft = Math.max(0, x - el.clientWidth / 2);
-    }
-  }, [store.playheadTick, store.playing, totalTicks]);
+  usePlayheadFollow(scrollRef, store.playheadTick, totalTicks, store.playing);
 
   const selectionStart = Math.min(store.auditionStartTick, totalTicks);
   const selectionEnd = store.auditionEndTick === null ? totalTicks : Math.min(store.auditionEndTick, totalTicks);
@@ -405,7 +409,7 @@ export function ChordTimeline() {
         ref={scrollRef}
         onScroll={reportScroll}
       >
-      <div className="timeline" data-testid="chord-timeline" style={{ minWidth: `${Math.max(640, bars * 112)}px` }}>
+      <div className="timeline" data-testid="chord-timeline" style={{ minWidth: `${Math.max(640, bars * BAR_WIDTH)}px` }}>
         {Array.from({ length: bars }, (_, index) => {
           // 以真实小节长度排布槽位：拍号变化或旋律超出乐句时仍与和弦块对齐
           const tick = index * bar;
@@ -436,6 +440,7 @@ export function ChordTimeline() {
         )}
         {sortedBlocks.map((block) => {
           const info = blockScores.get(block.id);
+          const words = info ? emotionWords(info.v, info.t) : null;
           const left = (block.startTick / totalTicks) * 100;
           const width = (block.durationTicks / totalTicks) * 100;
           const selected = store.selectedBlockId === block.id;
@@ -466,6 +471,26 @@ export function ChordTimeline() {
                   return inv ? ` · ${inv}` : '';
                 })()}
               </span>
+              {block.notes.length > 0 && (
+                <span className="block-voicing mono" data-tip="该和弦块的实际排列音（低到高）">
+                  {[...new Set(block.notes.map((note) => note.pitch))]
+                    .sort((a, b) => a - b)
+                    .map((pitch) => pitchToNoteName(pitch, useFlats))
+                    .join(' ')}
+                </span>
+              )}
+              {words && (
+                <span className="block-tags">
+                  <span className="block-tag" data-tip={`情绪亮度 V=${info?.v ?? 0}`}>
+                    <i className="dot v" />
+                    {words.valence}
+                  </span>
+                  <span className="block-tag" data-tip={`情绪张力 T=${info?.t ?? 0}`}>
+                    <i className="dot t" />
+                    {words.tension}
+                  </span>
+                </span>
+              )}
               <div className="block-actions" onDoubleClick={(event) => event.stopPropagation()}>
                 {/* 2×2：上排左锁右删；下排左从头试听、右试听当前块 */}
                 <button

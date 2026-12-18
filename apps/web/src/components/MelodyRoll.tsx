@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useProjectStore } from '../store/projectStore';
-import { useLinkedScroll } from './useLinkedScroll';
+import { useLinkedScroll, usePlayheadFollow } from './useLinkedScroll';
 import { barTicks } from '@chordspec/core/project';
 import {
   MELODY_PRESETS,
@@ -567,12 +567,8 @@ function MelodyRollGrid({ notes, roleById, totalTicks, bar, rollWidth, preferFla
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const reportScroll = useLinkedScroll(scrollRef, totalTicks);
 
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!playing || !el) return;
-    const x = (Math.min(playheadTick, totalTicks) / totalTicks) * el.scrollWidth;
-    if (x < el.scrollLeft + 24 || x > el.scrollLeft + el.clientWidth - 24) el.scrollLeft = Math.max(0, x - el.clientWidth / 2);
-  }, [playheadTick, playing, totalTicks]);
+  // 播放跟播：播放头离开可视区时居中；用户手动滚动滚动条时暂停，避免抢位置造成闪烁
+  usePlayheadFollow(scrollRef, playheadTick, totalTicks, playing);
 
   const showHover = (svg: SVGSVGElement, clientX: number, clientY: number, cell: RollCell, detail?: string) => {
     const pos = hoverOffset(svg, clientX, clientY);
