@@ -468,6 +468,28 @@ function MelodyRuler({ totalTicks, bar, rollWidth }: { totalTicks: number; bar: 
   );
 }
 
+/** 定位尺行：定位尺 + 吸附在右端的「取消区间选择」，与时间轴保持同一交互。 */
+function MelodyRulerRow({ totalTicks, bar, rollWidth }: { totalTicks: number; bar: number; rollWidth: number }) {
+  const hasSelection = useProjectStore((state) => hasAuditionSelection(state.auditionStartTick, state.auditionEndTick));
+  const clearSelection = useProjectStore((state) => state.clearAuditionSelection);
+  return (
+    <div className="roll-ruler-row">
+      <MelodyRuler totalTicks={totalTicks} bar={bar} rollWidth={rollWidth} />
+      <button
+        type="button"
+        className={`audition-clear${hasSelection ? ' live' : ''}`}
+        data-testid="clear-audition-selection-melody"
+        disabled={!hasSelection}
+        data-tip="取消与和弦时间轴共享的区间/起点选择；也可双击定位尺空白处"
+        onClick={clearSelection}
+      >
+        <Icon name="undo" size={12} />
+        取消区间选择
+      </button>
+    </div>
+  );
+}
+
 function MelodyRollGrid({ notes, roleById, totalTicks, bar, rollWidth, preferFlats }: MelodyRollGridProps) {
   const deleteNote = useProjectStore((state) => state.deleteMelodyNote);
   const paintCells = useProjectStore((state) => state.paintMelodyCells);
@@ -585,7 +607,7 @@ function MelodyRollGrid({ notes, roleById, totalTicks, bar, rollWidth, preferFla
   return (
     <div className="roll-scroll" ref={scrollRef}>
       <div className="roll-inner" style={{ width: `${rollWidth}px`, minWidth: '100%' }}>
-        <MelodyRuler totalTicks={totalTicks} bar={bar} rollWidth={rollWidth} />
+        <MelodyRulerRow totalTicks={totalTicks} bar={bar} rollWidth={rollWidth} />
         <svg
           className="roll"
           viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}

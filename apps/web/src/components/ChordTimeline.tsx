@@ -145,32 +145,46 @@ function TimelineAudition({ totalTicks, bar, minWidth }: { totalTicks: number; b
   const left = (start / totalTicks) * 100;
   const width = end === null ? Math.max(0, 100 - left) : Math.max(0.8, ((end - start) / totalTicks) * 100);
   const bars = Math.max(1, Math.ceil(totalTicks / bar));
+  const hasSelection = hasAuditionSelection(store.auditionStartTick, store.auditionEndTick);
   return (
-    <div className="timeline-audition" style={{ minWidth: `${minWidth}px` }}>
-      <div
-        className="audition-track"
-        data-testid="audition-track"
-        data-tip="试听选择：点击设为起点（播放到结尾）；按住拖动选择试听范围；按 1/8 拍对齐"
-        onPointerDown={handleDown}
-        onPointerMove={handleMove}
-        onPointerUp={handleUp}
-        onPointerCancel={handleUp}
-        onDoubleClick={(event) => {
-          event.preventDefault();
-          if (hasAuditionSelection(store.auditionStartTick, store.auditionEndTick)) store.clearAuditionSelection();
-        }}
-      >
-        {Array.from({ length: bars }, (_, index) => (
-          <span key={index} className="audition-bar" style={{ left: `${((index * bar) / totalTicks) * 100}%` }}>{index + 1}</span>
-        ))}
-        <div className="audition-selection" style={{ left: `${left}%`, width: `${width}%` }} />
-        <div className="audition-start-handle" style={{ left: `${left}%` }} />
+    <div className="audition-strip">
+      <div className="timeline-audition" style={{ minWidth: `${minWidth}px` }}>
         <div
-          className={`audition-playhead${store.playing ? ' active' : ''}`}
-          data-testid="audition-playhead"
-          style={{ left: `calc(${Math.max(0, Math.min(100, (store.playheadTick / totalTicks) * 100))}% - 0.5px)` }}
-        />
+          className="audition-track"
+          data-testid="audition-track"
+          data-tip="试听选择：点击设为起点（播放到结尾）；按住拖动选择试听范围；按 1/8 拍对齐"
+          onPointerDown={handleDown}
+          onPointerMove={handleMove}
+          onPointerUp={handleUp}
+          onPointerCancel={handleUp}
+          onDoubleClick={(event) => {
+            event.preventDefault();
+            if (hasSelection) store.clearAuditionSelection();
+          }}
+        >
+          {Array.from({ length: bars }, (_, index) => (
+            <span key={index} className="audition-bar" style={{ left: `${((index * bar) / totalTicks) * 100}%` }}>{index + 1}</span>
+          ))}
+          <div className="audition-selection" style={{ left: `${left}%`, width: `${width}%` }} />
+          <div className="audition-start-handle" style={{ left: `${left}%` }} />
+          <div
+            className={`audition-playhead${store.playing ? ' active' : ''}`}
+            data-testid="audition-playhead"
+            style={{ left: `calc(${Math.max(0, Math.min(100, (store.playheadTick / totalTicks) * 100))}% - 0.5px)` }}
+          />
+        </div>
       </div>
+      <button
+        type="button"
+        className={`audition-clear${hasSelection ? ' live' : ''}`}
+        data-testid="clear-audition-selection"
+        disabled={!hasSelection}
+        data-tip={hasSelection ? '取消区间/起点选择并恢复整句播放；也可双击定位尺空白处' : '当前没有试听区间选择'}
+        onClick={store.clearAuditionSelection}
+      >
+        <Icon name="undo" size={12} />
+        取消区间选择
+      </button>
     </div>
   );
 }
@@ -217,16 +231,6 @@ function TimelineHeader() {
           <span className="chip mono" data-tip="点击或拖动下方试听标尺选择起点/范围（按 1/8 拍对齐）">
             {auditionLabel(store.auditionStartTick, store.auditionEndTick, bar)}
           </span>
-          <button
-            className="icon-btn"
-            data-testid="clear-audition-selection"
-            disabled={!hasSelection}
-            data-tip={hasSelection ? '取消区间/起点选择并恢复整句播放；也可双击标尺空白处' : '当前没有试听区间选择'}
-            onClick={store.clearAuditionSelection}
-          >
-            <Icon name="undo" size={12} />
-            取消区间选择
-          </button>
           {melodySolo && <span className="chip accent" data-tip="正在单独试听旋律，和弦与低音已被临时静音">乐器独立试听中</span>}
           <button
             className="icon-btn"
