@@ -12,7 +12,7 @@ import { COLOR_TRAJECTORY_PRESETS } from '@chordspec/core/emotion';
 import { defaultGeneratorConfig } from '@chordspec/core/project';
 import type { MelodyPresetId, NoteEvent } from '@chordspec/core/project';
 import { pitchToNoteName, prefersFlats } from '@chordspec/core/theory';
-import { MELODY_GRID, auditionLabel, hasAuditionSelection, melodyCellOccupied, trackEndTick } from '../store/model';
+import { MELODY_GRID, auditionLabel, hasAuditionSelection, melodyCellOccupied, viewTotalTicks } from '../store/model';
 import { Icon } from './Icon';
 
 const RANGE_OPTIONS: { label: string; value: [number, number] }[] = [
@@ -77,7 +77,7 @@ export function MelodyRoll() {
   const project = store.project;
   const bar = barTicks(project.timeSignature);
   // 旋律可能长于乐句/和弦范围：以整段有内容的最远结束点为准，并支持横向滚动
-  const totalTicks = Math.max(trackEndTick(project), 3840);
+  const totalTicks = Math.max(viewTotalTicks(project), 3840);
   const totalBars = Math.max(1, Math.ceil(totalTicks / bar));
   // 每小节宽度适当放大，保证 1/8（0.5 拍）音符也有足够点击宽度
   const rollWidth = Math.max(768, totalBars * 192);
@@ -507,22 +507,44 @@ function MelodyRulerRow({
   scrollRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const rulerRef = useRef<HTMLDivElement | null>(null);
-  const lockRef = useRef(false);
-  const pull = (from: HTMLDivElement | null, to: HTMLDivElement | null) => {
-    if (!from || !to || lockRef.current) return;
-    lockRef.current = true;
-    to.scrollLeft = from.scrollLeft;
-    requestAnimationFrame(() => { lockRef.current = false; });
+  const byGrid = useRef<number | null>(null);
+  const byRuler = useRef<number | null>(null);
+  const pull = (from: HTMLDivElement, to: HTMLDivElement, mark: React.RefObject<number | null>) => {
+    const value = from.scrollLeft;
+    if (Math.abs(to.scrollLeft - value) <= 1) return;
+    mark.current = value;
+    to.scrollLeft = value;
   };
   useEffect(() => {
     const grid = scrollRef.current;
     if (!grid) return undefined;
-    const handler = () => pull(grid, rulerRef.current);
+    const handler = () => {
+      const ruler = rulerRef.current;
+      if (!ruler) return;
+      if (byRuler.current !== null && Math.abs(grid.scrollLeft - byRuler.current) <= 1) {
+        byRuler.current = null;
+        return;
+      }
+      pull(grid, ruler, byGrid);
+    };
     grid.addEventListener('scroll', handler, { passive: true });
     return () => grid.removeEventListener('scroll', handler);
   }, [scrollRef]);
   return (
-    <div className="roll-ruler-scroll" ref={rulerRef} onScroll={() => pull(rulerRef.current, scrollRef.current)}>
+    <div
+      className="roll-ruler-scroll"
+      ref={rulerRef}
+      onScroll={() => {
+        const grid = scrollRef.current;
+        const ruler = rulerRef.current;
+        if (!grid || !ruler) return;
+        if (byGrid.current !== null && Math.abs(ruler.scrollLeft - byGrid.current) <= 1) {
+          byGrid.current = null;
+          return;
+        }
+        pull(ruler, grid, byRuler);
+      }}
+    >
       <MelodyRuler totalTicks={totalTicks} bar={bar} rollWidth={rollWidth} />
     </div>
   );

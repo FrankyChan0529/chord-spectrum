@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
-import { barTicks, projectTotalTicks } from '@chordspec/core/project';
+import { barTicks } from '@chordspec/core/project';
 import { analyzeChord, formatChordSymbol, pcOf, qualityById } from '@chordspec/core/theory';
 import { scoreChord } from '@chordspec/core/emotion';
 import { BASS_PRESETS, PATTERN_PRESETS } from '@chordspec/core/patterns';
 import { buildTemplateChords, templatesForMode, type ChordTemplateDef } from '@chordspec/core/recommend';
-import { auditionLabel, hasAuditionSelection } from '../store/model';
+import { auditionLabel, hasAuditionSelection, viewTotalTicks } from '../store/model';
 import { useLinkedScroll } from './useLinkedScroll';
 import { Icon } from './Icon';
 
@@ -188,23 +188,47 @@ function TimelineRulerRow({
   gridRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const rulerRef = useRef<HTMLDivElement | null>(null);
-  const lockRef = useRef(false);
+  // 记录「自己写入对方」的位置：由这次写入回弹的 scroll 事件不能反写回来，
+  // 否则快速拖动时一帧的时序差会把轨道拉回上一次的位置。
+  const byGrid = useRef<number | null>(null);
+  const byRuler = useRef<number | null>(null);
   const bars = Math.max(1, Math.ceil(totalTicks / bar));
-  const pull = (from: HTMLDivElement | null, to: HTMLDivElement | null) => {
-    if (!from || !to || lockRef.current) return;
-    lockRef.current = true;
-    to.scrollLeft = from.scrollLeft;
-    requestAnimationFrame(() => { lockRef.current = false; });
+  const pull = (from: HTMLDivElement, to: HTMLDivElement, mark: React.RefObject<number | null>) => {
+    const value = from.scrollLeft;
+    if (Math.abs(to.scrollLeft - value) <= 1) return;
+    mark.current = value;
+    to.scrollLeft = value;
   };
   useEffect(() => {
     const grid = gridRef.current;
     if (!grid) return undefined;
-    const handler = () => pull(grid, rulerRef.current);
+    const handler = () => {
+      const ruler = rulerRef.current;
+      if (!ruler) return;
+      if (byRuler.current !== null && Math.abs(grid.scrollLeft - byRuler.current) <= 1) {
+        byRuler.current = null;
+        return;
+      }
+      pull(grid, ruler, byGrid);
+    };
     grid.addEventListener('scroll', handler, { passive: true });
     return () => grid.removeEventListener('scroll', handler);
   }, [gridRef]);
   return (
-    <div className="timeline-ruler-scroll" ref={rulerRef} onScroll={() => pull(rulerRef.current, gridRef.current)}>
+    <div
+      className="timeline-ruler-scroll"
+      ref={rulerRef}
+      onScroll={() => {
+        const grid = gridRef.current;
+        const ruler = rulerRef.current;
+        if (!grid || !ruler) return;
+        if (byGrid.current !== null && Math.abs(ruler.scrollLeft - byGrid.current) <= 1) {
+          byGrid.current = null;
+          return;
+        }
+        pull(ruler, grid, byRuler);
+      }}
+    >
       <TimelineAudition totalTicks={totalTicks} bar={bar} minWidth={Math.max(640, bars * 112)} />
     </div>
   );
@@ -332,7 +356,7 @@ export function ChordTimeline() {
   const store = useProjectStore();
   const project = store.project;
   const bar = barTicks(project.timeSignature);
-  const totalTicks = Math.max(project.phraseBars * bar, projectTotalTicks(project), bar);
+  const totalTicks = viewTotalTicks(project);
   const bars = Math.ceil(totalTicks / bar);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const reportScroll = useLinkedScroll(scrollRef, totalTicks);
