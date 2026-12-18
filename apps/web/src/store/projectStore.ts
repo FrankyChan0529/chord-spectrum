@@ -280,6 +280,13 @@ export const useProjectStore = create<AppState>((set, get) => ({
     if (get().playing) engine.stop();
     set({ auditionStartTick: 0, auditionEndTick: null, playing: false, playScope: null, playheadTick: 0 });
   },
+  seekTo: (tick) => {
+    const total = Math.max(1, trackEndTick(get().project));
+    const start = Math.max(0, Math.min(total - 1, Math.round(tick)));
+    const end = get().auditionEndTick;
+    // 终点仍在定位点之后则保留区间，否则退化为「从定位点到结尾」
+    get().setAuditionRange(start, end !== null && end > start ? end : null);
+  },
 
   togglePitch: (pitch) => {
     const state = get();

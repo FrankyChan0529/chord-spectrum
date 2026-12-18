@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useProjectStore } from '../store/projectStore';
+import { useLinkedScroll } from './useLinkedScroll';
 import { barTicks } from '@chordspec/core/project';
 import {
   MELODY_PRESETS,
@@ -13,6 +14,7 @@ import type { MelodyPresetId, NoteEvent } from '@chordspec/core/project';
 import { pitchToNoteName, prefersFlats } from '@chordspec/core/theory';
 import { MELODY_GRID, auditionLabel, hasAuditionSelection, melodyCellOccupied, trackEndTick } from '../store/model';
 import { Icon } from './Icon';
+import { PositionSlider } from './PositionSlider';
 
 const RANGE_OPTIONS: { label: string; value: [number, number] }[] = [
   { label: '中低音区 C3–C5', value: [48, 72] },
@@ -237,6 +239,7 @@ export function MelodyRoll() {
           ))}
         </ul>
       )}
+      <PositionSlider />
     </section>
   );
 }
@@ -536,16 +539,13 @@ function MelodyRollGrid({ notes, roleById, totalTicks, bar, rollWidth, preferFla
   const strokeRef = useRef<StrokeState | null>(null);
   const resizeRef = useRef<ResizeState | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const reportScroll = useLinkedScroll(scrollRef);
 
-  // 与和弦时间轴共享播放位置：播放时自动横向滚动保持定位条可见
   useEffect(() => {
-    if (!playing) return;
     const el = scrollRef.current;
-    if (!el) return;
+    if (!playing || !el) return;
     const x = (Math.min(playheadTick, totalTicks) / totalTicks) * el.scrollWidth;
-    if (x < el.scrollLeft + 24 || x > el.scrollLeft + el.clientWidth - 24) {
-      el.scrollLeft = Math.max(0, x - el.clientWidth / 2);
-    }
+    if (x < el.scrollLeft + 24 || x > el.scrollLeft + el.clientWidth - 24) el.scrollLeft = Math.max(0, x - el.clientWidth / 2);
   }, [playheadTick, playing, totalTicks]);
 
   const showHover = (svg: SVGSVGElement, clientX: number, clientY: number, cell: RollCell, detail?: string) => {
@@ -638,7 +638,11 @@ function MelodyRollGrid({ notes, roleById, totalTicks, bar, rollWidth, preferFla
   return (
     <>
       <MelodyRulerRow totalTicks={totalTicks} bar={bar} rollWidth={rollWidth} scrollRef={scrollRef} />
-      <div className="roll-scroll" ref={scrollRef}>
+      <div
+        className="roll-scroll"
+        ref={scrollRef}
+        onScroll={reportScroll}
+      >
         <svg
           className="roll"
           viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}

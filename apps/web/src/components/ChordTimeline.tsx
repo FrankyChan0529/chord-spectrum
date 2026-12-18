@@ -7,6 +7,8 @@ import { scoreChord } from '@chordspec/core/emotion';
 import { BASS_PRESETS, PATTERN_PRESETS } from '@chordspec/core/patterns';
 import { buildTemplateChords, templatesForMode, type ChordTemplateDef } from '@chordspec/core/recommend';
 import { auditionLabel, hasAuditionSelection } from '../store/model';
+import { PositionSlider } from './PositionSlider';
+import { useLinkedScroll } from './useLinkedScroll';
 import { Icon } from './Icon';
 
 const INVERSION_LABELS = ['原位', '第一转位', '第二转位', '第三转位'];
@@ -338,6 +340,7 @@ export function ChordTimeline() {
   const totalTicks = Math.max(project.phraseBars * bar, projectTotalTicks(project), bar);
   const bars = Math.ceil(totalTicks / bar);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const reportScroll = useLinkedScroll(scrollRef);
   const sortedBlocks = useMemo(() => [...project.blocks].sort((a, b) => a.startTick - b.startTick), [project.blocks]);
 
   const blockScores = useMemo(() => {
@@ -378,7 +381,11 @@ export function ChordTimeline() {
     <section className="panel timeline-panel">
       <TimelineHeader />
       <TimelineRulerRow totalTicks={totalTicks} bar={bar} gridRef={scrollRef} />
-      <div className="timeline-scroll" ref={scrollRef}>
+      <div
+        className="timeline-scroll"
+        ref={scrollRef}
+        onScroll={reportScroll}
+      >
       <div className="timeline" data-testid="chord-timeline" style={{ minWidth: `${Math.max(640, bars * 112)}px` }}>
         {Array.from({ length: bars }, (_, index) => {
           // 以真实小节长度排布槽位：拍号变化或旋律超出乐句时仍与和弦块对齐
@@ -507,6 +514,7 @@ export function ChordTimeline() {
         />
       </div>
       </div>
+      <PositionSlider />
       <div className="timeline-foot">
         <span>点击空白小节选择写入槽位；单击和弦块查看检视器；双击和弦块在和弦库中编辑该和弦；「增加小节」追加乐句；下方曲线节点可拖拽编辑目标。</span>
         <span className="mono">{bars} 小节 · {Math.round(totalTicks / 960)} 拍</span>

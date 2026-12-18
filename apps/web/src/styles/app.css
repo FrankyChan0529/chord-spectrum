@@ -111,6 +111,17 @@ select {
 input[type='range'] {
   padding: 0;
   min-height: 20px;
+  accent-color: var(--accent);
+}
+/* 原生滑块/复选框统一暖色（密度、音量、启用开关等） */
+input[type='checkbox'],
+progress {
+  accent-color: var(--accent);
+}
+input[type='checkbox'] {
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
 }
 
 .app {
@@ -575,6 +586,81 @@ input[type='range'] {
 }
 .roll-inner {
   position: relative;
+}
+
+/* 底部定位滑块：拖动即同步移动时间轴与旋律卷帘的播放位置 */
+.position-slider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 2px 0;
+}
+.position-slider-value {
+  min-width: 116px;
+  font-size: 11px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.position-slider-total {
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.position-range {
+  flex: 1 1 auto;
+  min-width: 120px;
+  height: 6px;
+  min-height: 6px;
+  margin: 6px 0;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  background: var(--bg-input);
+}
+.position-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--bg-panel);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 2px 6px -2px rgba(0, 0, 0, 0.8);
+  transition: transform 120ms ease, box-shadow 160ms ease;
+}
+.position-range:hover::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 75%, transparent),
+    0 3px 10px -3px color-mix(in srgb, var(--accent) 65%, transparent);
+}
+.position-range:active::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+.position-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--bg-panel);
+}
+.position-range:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+/* 底部停靠面板里的滑块吸底常显：滚动旋律列表时定位滑块始终可用 */
+.dock-body .position-slider {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  margin: 6px -14px -16px;
+  padding: 8px 14px 12px;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -10px 16px -16px rgba(0, 0, 0, 0.9);
 }
 .timeline-slot {
   position: absolute;
@@ -1657,7 +1743,7 @@ a.icon-btn {
   gap: 8px;
 }
 
-/* 所选候选和弦音：键盘蓝点 */
+/* 所选候选和弦音：键盘高亮点（暖色，与主题一致） */
 .keyboard .key-white,
 .keyboard .key-black {
   overflow: visible;
@@ -1670,9 +1756,9 @@ a.icon-btn {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #2f7df6;
+  background: var(--accent);
   border: 1.5px solid #fff6ea;
-  box-shadow: 0 0 0 1px rgba(47, 125, 246, 0.45), 0 0 8px rgba(47, 125, 246, 0.85);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), 0 0 8px color-mix(in srgb, var(--accent) 80%, transparent);
   z-index: 4;
   pointer-events: none;
 }
@@ -1680,12 +1766,12 @@ a.icon-btn {
   top: 9px;
   width: 6px;
   height: 6px;
-  background: #4ea0ff;
+  background: color-mix(in srgb, var(--accent) 84%, #fff 16%);
   border-color: #fff6ea;
 }
 .keyboard .key-white.active .key-dot,
 .keyboard .key-black.active .key-dot {
-  background: #0b3b8c;
+  background: color-mix(in srgb, var(--accent) 62%, #000 38%);
   border-color: #ffffff;
 }
 .key-legend {
@@ -1700,9 +1786,9 @@ a.icon-btn {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #2f7df6;
+  background: var(--accent);
   border: 1.5px solid #fff6ea;
-  box-shadow: 0 0 6px rgba(47, 125, 246, 0.8);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 75%, transparent);
   display: inline-block;
   flex: 0 0 auto;
 }

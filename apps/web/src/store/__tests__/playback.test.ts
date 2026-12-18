@@ -90,4 +90,22 @@ describe('播放选择状态', () => {
     useProjectStore.getState().runNextRecommendations();
     expect(useProjectStore.getState().recommendations[0]?.breakdown.wNext).toBe(0);
   });
+
+  it('定位滑块：seekTo 移动共享播放位置并在终点之后清除区间', () => {
+    useProjectStore.getState().clearAuditionSelection();
+    useProjectStore.getState().seekTo(1920);
+    const moved = useProjectStore.getState();
+    expect(moved.auditionStartTick).toBe(1920);
+    expect(moved.playheadTick).toBe(1920);
+    expect(moved.auditionEndTick).toBeNull();
+    // 定位点仍在区间内：保留区间终点
+    useProjectStore.getState().setAuditionRange(0, 7680);
+    useProjectStore.getState().seekTo(3840);
+    expect(useProjectStore.getState().auditionStartTick).toBe(3840);
+    expect(useProjectStore.getState().auditionEndTick).toBe(7680);
+    // 越过终点：退化为「从定位点到结尾」
+    useProjectStore.getState().seekTo(11520);
+    expect(useProjectStore.getState().auditionEndTick).toBeNull();
+    useProjectStore.getState().clearAuditionSelection();
+  });
 });

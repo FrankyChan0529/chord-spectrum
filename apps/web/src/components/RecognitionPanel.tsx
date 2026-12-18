@@ -112,7 +112,7 @@ export function RecognitionPanel() {
       {pickedCandidate && (
         <div className="key-legend" data-testid="chord-tone-legend">
           <span className="key-dot-sample" />
-          键盘蓝点 = <b>{formatChordSymbol(pickedCandidate.chord)}</b> 的和弦音（点击其他候选可切换）
+          键盘高亮点 = <b>{formatChordSymbol(pickedCandidate.chord)}</b> 的和弦音（点击其他候选可切换）
         </div>
       )}
       <div className="row tight">
@@ -145,7 +145,7 @@ export function RecognitionPanel() {
                 key={`${candidate.chord.rootPc}-${candidate.chord.quality}-${index}`}
                 className={`candidate pickable${isPicked ? ' picked selected' : ''}`}
                 data-testid={`recognition-candidate-${index}`}
-                data-tip="点击选中该候选：键盘蓝点标出和弦音，并在右侧检视器分析、与当前小节和弦对比"
+                data-tip="点击选中该候选：键盘高亮点标出和弦音，并在右侧检视器分析、与当前小节和弦对比"
                 onClick={() => {
                   setPickedIndex(index);
                   inspectChordOption(candidate.chord, `识别候选 ${index + 1}`, 'recognition');

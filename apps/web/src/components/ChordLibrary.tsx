@@ -60,7 +60,7 @@ interface RootPianoProps {
   onPick: (pc: number) => void;
 }
 
-/** 可视化根音筛选：点击琴键选择根音；蓝点标出当前所选和弦的和弦音。 */
+/** 可视化根音筛选：点击琴键选择根音；高亮点标出当前所选和弦的和弦音。 */
 function RootPiano({ rootPc, chordTonePcs, onPick }: RootPianoProps) {
   const whiteWidth = 100 / ROOT_WHITE_COUNT;
   const blackWidth = whiteWidth * 0.62;
@@ -76,7 +76,7 @@ function RootPiano({ rootPc, chordTonePcs, onPick }: RootPianoProps) {
         key={key.pitch}
         type="button"
         aria-label={`根音 ${prettyNote(ROOT_NAMES[key.pc] ?? 'C')}`}
-        data-tip={`点击选择根音 ${prettyNote(ROOT_NAMES[key.pc] ?? 'C')}；蓝点为当前和弦音`}
+        data-tip={`点击选择根音 ${prettyNote(ROOT_NAMES[key.pc] ?? 'C')}；高亮点为当前和弦音`}
         className={className}
         style={style}
         onClick={() => onPick(key.pc)}
@@ -380,7 +380,7 @@ export function ChordLibrary() {
         </div>
       </div>
       <div className="dim" data-tip="单击和弦选项可预览并修改转位；双击参考卡或列表项可直接添加到首个空小节（或时间轴上选中的小节）">
-        钢琴键盘可点选根音；蓝点为当前所选和弦音。Top 3 为参考排序，可自由选择列表中的任意和弦；双击参考卡或品质项可快速添加到首个空小节或选中小节。
+        钢琴键盘可点选根音；高亮点为当前所选和弦音。Top 3 为参考排序，可自由选择列表中的任意和弦；双击参考卡或品质项可快速添加到首个空小节或选中小节。
       </div>
     </section>
   );
