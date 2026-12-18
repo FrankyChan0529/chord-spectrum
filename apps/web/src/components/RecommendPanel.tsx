@@ -181,7 +181,7 @@ export function RecommendPanel() {
           {recommendations.length === 0 ? (
             <div className="dim">在时间轴写入和弦后，用首和弦/下一和弦推荐单步搭建；点击候选卡可在右侧检视器对比。</div>
           ) : (
-            <div className="scroll-y" data-testid="recommend-list">
+            <div className="recommend-scroll" data-testid="recommend-list">
               {recommendations.map((rec, index) => (
                 <SingleResultCard
                   key={`${rec.chord.rootPc}-${rec.chord.quality}-${index}`}
@@ -208,7 +208,7 @@ export function RecommendPanel() {
           {plans.length === 0 ? (
             <div className="dim">先编辑目标曲线，或先绘制/生成旋律，再生成整句方案；应用前可查看推荐分、分项与理由。</div>
           ) : (
-            <div className="scroll-y" data-testid="plan-list">
+            <div className="recommend-scroll" data-testid="plan-list">
               {plans.map((plan, index) => (
                 <PlanResultCard
                   key={plan.id}
