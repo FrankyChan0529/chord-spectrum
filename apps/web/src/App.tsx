@@ -76,8 +76,8 @@ export default function App() {
     { id: 'mix', label: '音色', icon: 'sliders', hint: '音色与音量' },
   ];
   const dockTabs: { id: 'curve' | 'melody'; label: string; icon: IconName; badge?: string }[] = [
-    { id: 'curve', label: '情绪曲线', icon: 'curve' },
     { id: 'melody', label: '旋律与贴合', icon: 'melody', badge: fit ? describeFit(fit.level, fit.fit, fit.coverage) : undefined },
+    { id: 'curve', label: '情绪曲线', icon: 'curve' },
   ];
 
   return (
@@ -208,7 +208,7 @@ export default function App() {
         <span className="status-item">旋律 {project.melody.notes.length} 音 · {fit ? describeFit(fit.level, fit.fit, fit.coverage) : '未配和弦'}</span>
         <span className="status-item">{scope ?? '空格：播放/停止'} · Ctrl+Z 撤销 · Esc 停止</span>
         <div className="spacer" />
-        <span className="status-item dim">ChordSpectrum v1.2.15 · 本地生成</span>
+        <span className="status-item dim">ChordSpectrum v1.2.16 · 本地生成</span>
       </footer>
       {toast && (
         <div className={`toast${toast.kind === 'error' ? ' error' : ''}`} role="status" data-testid="toast">

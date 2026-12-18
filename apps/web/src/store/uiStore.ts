@@ -27,7 +27,7 @@ export const useUiStore = create<UiState>((set) => ({
   leftPlugin: 'recognize',
   rightCollapsed: false,
   rightTab: 'inspector',
-  dockTab: 'curve',
+  dockTab: 'melody',
   dockCollapsed: false,
   setLeftPlugin: (leftPlugin) => set({ leftPlugin, leftCollapsed: false }),
   toggleLeft: () => set((state) => ({ leftCollapsed: !state.leftCollapsed })),
