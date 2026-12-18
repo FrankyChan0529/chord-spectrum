@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
-import { useProjectStore } from '../store/projectStore';
+import { engine, useProjectStore } from '../store/projectStore';
 import { barTicks, projectTotalTicks } from '@chordspec/core/project';
 import { analyzeChord, formatChordSymbol, pcOf, qualityById } from '@chordspec/core/theory';
 import { scoreChord } from '@chordspec/core/emotion';
 import { BASS_PRESETS, PATTERN_PRESETS } from '@chordspec/core/patterns';
 import { buildTemplateChords, templatesForMode, type ChordTemplateDef } from '@chordspec/core/recommend';
+import { hasAuditionSelection } from '../store/model';
 import { Icon } from './Icon';
 
 const INVERSION_LABELS = ['原位', '第一转位', '第二转位', '第三转位'];
@@ -166,6 +167,10 @@ function TimelineAudition({ totalTicks, bar, minWidth }: { totalTicks: number; b
         onPointerMove={handleMove}
         onPointerUp={handleUp}
         onPointerCancel={handleUp}
+        onDoubleClick={(event) => {
+          event.preventDefault();
+          if (hasAuditionSelection(store.auditionStartTick, store.auditionEndTick)) store.clearAuditionSelection();
+        }}
       >
         {Array.from({ length: bars }, (_, index) => (
           <span key={index} className="audition-bar" style={{ left: `${((index * bar) / totalTicks) * 100}%` }}>{index + 1}</span>
@@ -182,6 +187,7 @@ function TimelineHeader() {
   const store = useProjectStore();
   const project = store.project;
   const bar = barTicks(project.timeSignature);
+  const hasSelection = hasAuditionSelection(store.auditionStartTick, store.auditionEndTick);
   const melodySolo = store.playing && (store.playScope === 'melody' || store.playScope === 'melody_chords');
   const bumpVariant = () => {
     const nextVariant = store.fillVariant + 1;
@@ -198,11 +204,12 @@ function TimelineHeader() {
         <div className="row tight stage-actions">
           <button
             className="primary icon-btn"
+            data-testid="timeline-play"
             onClick={() => (store.playing ? store.stop() : store.play())}
-            data-tip="播放 / 停止整句（快捷键 Space）"
+            data-tip={hasSelection ? '播放 / 停止试听选择（快捷键 Space）；清除选择后恢复整句播放' : '播放 / 停止整句（快捷键 Space；可在下方标尺选择起点或范围）'}
           >
             <Icon name={store.playing ? 'stop' : 'play'} size={14} />
-            {store.playing ? '停止' : '播放整句'}
+            {store.playing ? '停止' : hasSelection ? '播放选择' : '播放整句'}
           </button>
           <span className="chip mono accent" data-tip="当前写入槽位；点击时间轴空白小节可切换">
             槽位 · 第 {Math.floor(store.activeSlotStart / bar) + 1} 小节
@@ -218,6 +225,16 @@ function TimelineHeader() {
           <span className="chip mono" data-tip="点击或拖动下方试听标尺选择起点/范围（按 1/8 拍对齐）">
             {auditionLabel(store.auditionStartTick, store.auditionEndTick, bar)}
           </span>
+          <button
+            className="icon-btn"
+            data-testid="clear-audition-selection"
+            disabled={!hasSelection}
+            data-tip={hasSelection ? '取消区间/起点选择并恢复整句播放；也可双击标尺空白处' : '当前没有试听区间选择'}
+            onClick={store.clearAuditionSelection}
+          >
+            <Icon name="undo" size={12} />
+            取消区间选择
+          </button>
           {melodySolo && <span className="chip accent" data-tip="正在单独试听旋律，和弦与低音已被临时静音">乐器独立试听中</span>}
           <button
             className="icon-btn"
@@ -354,22 +371,66 @@ export function ChordTimeline() {
                 if (event.key === 'Enter') store.selectBlock(block.id);
               }}
             >
-              <span className="chord-name" style={{ fontSize: 14 }}>{formatChordSymbol(block.chord)}</span>
-              <span className="dim mono">
+              <span className="chord-name block-chord-name" style={{ fontSize: 14 }}>{formatChordSymbol(block.chord)}</span>
+              <span className="dim mono block-meta">
                 {info?.roman}
                 {(() => {
                   const inv = blockInversionLabel(block);
                   return inv ? ` · ${inv}` : '';
                 })()}
-                {block.locked ? ' · 已锁定' : ''}
               </span>
-              <div className="block-bars" title={`V ${info?.v ?? '-'} / T ${info?.t ?? '-'}`}>
-                <span className="v" style={{ width: `${info?.v ?? 0}%` }} />
-                <span className="t" style={{ width: `${info?.t ?? 0}%` }} />
-              </div>
               <div className="block-actions">
+                {/* 2×2：上排左锁右删；下排左从头试听、右试听当前块 */}
                 <button
                   type="button"
+                  className={`block-action-btn${block.locked ? ' locked' : ''}`}
+                  data-tip={block.locked ? '已锁定：点击解锁' : '未锁定：点击锁定该和弦块'}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    store.toggleLock(block.id);
+                  }}
+                >
+                  <Icon name={block.locked ? 'lock' : 'unlock'} size={11} />
+                </button>
+                <button
+                  type="button"
+                  className="block-action-btn"
+                  data-tip="删除该和弦块（不删除旋律轨）"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    store.deleteBlock(block.id);
+                  }}
+                >
+                  <Icon name="trash" size={11} />
+                </button>
+                <button
+                  type="button"
+                  className="block-action-btn"
+                  data-testid={`play-from-start-${block.startTick}`}
+                  data-tip="从头（第 1 小节）试听到本和弦块结束"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    // 设置可见的选择范围（第 1 小节 → 本块结束）并直接启动引擎，避免额外的播放状态竞争
+                    const endTick = block.startTick + block.durationTicks;
+                    const state = useProjectStore.getState();
+                    useProjectStore.setState({
+                      auditionStartTick: 0,
+                      auditionEndTick: endTick,
+                      playing: true,
+                      playScope: 'full',
+                      playheadTick: 0,
+                    });
+                    void engine.play(state.project, { startTick: 0, endTick }).catch((error: Error) => {
+                      useProjectStore.setState({ playing: false, playScope: null });
+                      state.showToast(`播放失败：${error.message}`, 'error');
+                    });
+                  }}
+                >
+                  <Icon name="skipBack" size={11} />
+                </button>
+                <button
+                  type="button"
+                  className="block-action-btn"
                   data-tip="试听该和弦块的实际排列（含伴奏型）"
                   onClick={(event) => {
                     event.stopPropagation();
@@ -377,28 +438,12 @@ export function ChordTimeline() {
                     store.previewChord(pitches.length > 0 ? pitches : [48, 55, 60, 64]);
                   }}
                 >
-                  ▶
+                  <Icon name="play" size={10} />
                 </button>
-                <button
-                  type="button"
-                  data-tip={block.locked ? '解锁该和弦块' : '锁定该和弦块：按曲线重配 / 为旋律配和弦时保持不变'}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    store.toggleLock(block.id);
-                  }}
-                >
-                  {block.locked ? '解' : '锁'}
-                </button>
-                <button
-                  type="button"
-                  data-tip="删除该和弦块（不删除旋律轨）"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    store.deleteBlock(block.id);
-                  }}
-                >
-                  ×
-                </button>
+              </div>
+              <div className="block-bars" title={`V ${info?.v ?? '-'} / T ${info?.t ?? '-'}`}>
+                <span className="v" style={{ width: `${info?.v ?? 0}%` }} />
+                <span className="t" style={{ width: `${info?.t ?? 0}%` }} />
               </div>
             </div>
           );

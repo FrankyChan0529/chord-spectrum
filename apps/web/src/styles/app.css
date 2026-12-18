@@ -515,19 +515,47 @@ input[type='range'] {
   border-radius: 2px;
 }
 
+.block-chord-name,
+.block-meta {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-right: 46px;
+}
 .block-actions {
   position: absolute;
   top: 4px;
   right: 4px;
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, 19px);
+  grid-auto-rows: 18px;
   gap: 2px;
+  justify-content: end;
+  z-index: 2;
 }
 
-.block-actions button {
-  min-height: 20px;
-  padding: 0 5px;
-  font-size: 10px;
-  background: var(--bg-panel);
+.block-actions .block-action-btn {
+  width: 19px;
+  height: 18px;
+  min-height: 18px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-3);
+}
+.block-actions .block-action-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--border);
+  color: var(--text-1);
+}
+.block-actions .block-action-btn.locked {
+  color: var(--v-bright);
+  background: color-mix(in srgb, var(--v-bright) 12%, transparent);
 }
 
 .playhead {

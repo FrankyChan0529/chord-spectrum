@@ -5,7 +5,7 @@ import { scoreChord } from '@chordspec/core/emotion';
 import { evaluateMelodyFit } from '@chordspec/core/melody';
 import { barTicks } from '@chordspec/core/project';
 import { voicingCandidates } from '@chordspec/core/voicing';
-import { projectScopeTicks } from '../store/model';
+import { octaveShiftedRange, projectScopeTicks } from '../store/model';
 import type { Project } from '@chordspec/core/project';
 import type { InspectedChord } from '../store/types';
 
@@ -62,6 +62,8 @@ function BlockInspector({ block, project }: { block: Block; project: Project }) 
   const roman = analyzeChord(block.chord.rootPc, block.chord.quality, project.key).roman;
   const fnLabel = functionLabel(block.chord.rootPc, block.chord.quality, project.key);
   const pitches = [...new Set(block.notes.map((note) => note.pitch))].sort((a, b) => a - b);
+  const canShiftDown = octaveShiftedRange(block.voicing.range, -1) !== null;
+  const canShiftUp = octaveShiftedRange(block.voicing.range, 1) !== null;
   return (
     <div className="inspector-section">
       <div className="section-title">当前小节和弦</div>
@@ -122,6 +124,31 @@ function BlockInspector({ block, project }: { block: Block; project: Project }) 
             <option value={3}>第三转位</option>
           </select>
         </label>
+      </div>
+      <div className="row tight octave-controls" data-testid="octave-controls">
+        <span className="toolbar-label">八度</span>
+        <button
+          className="icon-btn small"
+          data-testid="octave-down"
+          data-tip="将当前和弦排列整体降低 1 个八度（不超出常见钢琴音域）"
+          disabled={!canShiftDown}
+          onClick={() => store.shiftBlockOctave(block.id, -1)}
+        >
+          −1
+        </button>
+        <button
+          className="icon-btn small"
+          data-testid="octave-up"
+          data-tip="将当前和弦排列整体升高 1 个八度（不超出常见钢琴音域）"
+          disabled={!canShiftUp}
+          onClick={() => store.shiftBlockOctave(block.id, 1)}
+        >
+          +1
+        </button>
+        <span className="dim mono">
+          排列音域 {pitchToNoteName(block.voicing.range[0], prefersFlats(project.key))}–{pitchToNoteName(block.voicing.range[1], prefersFlats(project.key))}
+          {' '}· 常见钢琴音域 A0–C8
+        </span>
       </div>
       <div className="dim">
         当前排列音高：{pitches.length === 0 ? '（尚未排列）' : pitches.map((pitch) => pitchToNoteName(pitch, prefersFlats(project.key))).join(' · ')}

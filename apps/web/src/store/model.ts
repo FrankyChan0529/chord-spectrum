@@ -30,6 +30,22 @@ export function libraryRootForChord(chord: ChordSymbol): string {
   return ROOT_NAMES[chord.rootPc] ?? 'C';
 }
 
+/** 是否存在时间轴试听选择：起点大于 0 或设置了结束区间。 */
+export function hasAuditionSelection(startTick: number, endTick: number | null): boolean {
+  return startTick > 0 || endTick !== null;
+}
+
+/** 88 键钢琴常见音域 A0–C8。 */
+export const PIANO_RANGE: [number, number] = [21, 108];
+
+/** 计算和弦排列音域上下移八度后的范围；超出常见钢琴音域返回 null。 */
+export function octaveShiftedRange(range: [number, number], direction: -1 | 1): [number, number] | null {
+  const shift = direction * 12;
+  const next: [number, number] = [range[0] + shift, range[1] + shift];
+  if (next[0] < PIANO_RANGE[0] || next[1] > PIANO_RANGE[1]) return null;
+  return next;
+}
+
 export function persistProject(project: Project): void {
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, JSON.stringify(project));

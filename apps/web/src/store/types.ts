@@ -76,6 +76,8 @@ export interface AppState {
   clearInspectedChord: () => void;
   setLibraryRoot: (root: string) => void;
   setAuditionRange: (startTick: number, endTick: number | null) => void;
+  clearAuditionSelection: () => void;
+  playRange: (startTick: number, endTick: number) => void;
   playSelection: () => void;
 
   togglePitch: (pitch: number) => void;
@@ -89,6 +91,7 @@ export interface AppState {
   deleteBlock: (id: string) => void;
   toggleLock: (id: string) => void;
   updateVoicing: (id: string, patch: Partial<ChordBlock['voicing']>) => void;
+  shiftBlockOctave: (id: string, direction: -1 | 1) => void;
   arrangeAll: () => void;
   runFill: (options?: { presetId?: string; withBass?: boolean; variant?: number }) => void;
   toggleBass: () => void;

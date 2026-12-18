@@ -18,6 +18,10 @@ export type IconName =
   | 'export'
   | 'plus'
   | 'book'
+  | 'skipBack'
+  | 'lock'
+  | 'unlock'
+  | 'trash'
   | 'headphones';
 
 const PATHS: Record<IconName, string> = {
@@ -39,6 +43,10 @@ const PATHS: Record<IconName, string> = {
   export: 'M12 16V4M8 8l4-4 4 4M5 20h14',
   plus: 'M12 5v14M5 12h14',
   book: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5zM8 7h7M8 11h7',
+  skipBack: 'M19 5v14L8 12l11-7zM5 5v14',
+  lock: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5z',
+  unlock: 'M7 11V8a5 5 0 0 1 9.5-2M5 11h14v9H5z',
+  trash: 'M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5',
   headphones: 'M4 14a8 8 0 0 1 16 0M4 14v4a2 2 0 0 0 2 2h2v-6H4M20 14v4a2 2 0 0 1-2 2h-2v-6h4',
 };
 

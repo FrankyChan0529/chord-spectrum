@@ -166,7 +166,7 @@ export function TopBar() {
         <button
           className="icon-btn primary"
           onClick={() => (store.playing ? store.stop() : store.play())}
-          title="播放 / 停止整句（Space）"
+          title="播放 / 停止（Space）；有试听选择时从选择处播放，否则播放整句"
         >
           <Icon name={store.playing ? 'stop' : 'play'} size={15} />
           <span>{store.playing ? '停止' : '播放'}</span>

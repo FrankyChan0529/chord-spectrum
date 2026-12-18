@@ -17,6 +17,8 @@ import {
   resizeMelodyNote,
   applyChordTemplate,
   libraryRootForChord,
+  hasAuditionSelection,
+  octaveShiftedRange,
 } from '../model';
 import { barTicks } from '@chordspec/core/project';
 import { createChord } from '@chordspec/core/theory';
@@ -35,6 +37,21 @@ describe('web 工作台模型辅助', () => {
     expect(project.melody.notes.length).toBeGreaterThan(4);
     const fit = evaluateMelodyFit(project, { startTick: 0, endTick: projectScopeTicks(project) });
     expect(fit.fit).toBeGreaterThanOrEqual(55);
+  });
+
+  it('和弦八度调整限制在常见钢琴音域内', () => {
+    expect(octaveShiftedRange([48, 84], 1)).toEqual([60, 96]);
+    expect(octaveShiftedRange([48, 84], -1)).toEqual([36, 72]);
+    expect(octaveShiftedRange([72, 108], 1)).toBeNull();
+    expect(octaveShiftedRange([24, 60], -1)).toBeNull();
+    expect(octaveShiftedRange([60, 96], 1)).toEqual([72, 108]);
+  });
+
+  it('试听选择判定：起点为 0 且无结束区间视为整句', () => {
+    expect(hasAuditionSelection(0, null)).toBe(false);
+    expect(hasAuditionSelection(0, 3840)).toBe(true);
+    expect(hasAuditionSelection(3840, null)).toBe(true);
+    expect(hasAuditionSelection(3840, 7680)).toBe(true);
   });
 
   it('点击已有和弦小节时，和弦库根音按规范拼写同步', () => {

@@ -32,8 +32,10 @@ import {
   createBlankProject,
   createStarterProject,
   firstEmptyBar,
+  hasAuditionSelection,
   keyFromSelection,
   libraryRootForChord,
+  octaveShiftedRange,
   resolveQuickAddTick,
   loadStoredProject,
   inversionFromChord,
@@ -246,6 +248,10 @@ export const useProjectStore = create<AppState>((set, get) => ({
     if (get().playing) engine.stop();
     set({ auditionStartTick: start, auditionEndTick: end, playing: false, playScope: null, playheadTick: start });
   },
+  clearAuditionSelection: () => {
+    if (get().playing) engine.stop();
+    set({ auditionStartTick: 0, auditionEndTick: null, playing: false, playScope: null, playheadTick: 0 });
+  },
 
   togglePitch: (pitch) => {
     const state = get();
@@ -352,6 +358,30 @@ export const useProjectStore = create<AppState>((set, get) => ({
       const updated = patchBlock(project, id, { voicing: { ...block.voicing, ...patch } });
       return arrangeProject(updated);
     });
+  },
+
+  shiftBlockOctave: (id, direction) => {
+    const project = get().project;
+    const block = project.blocks.find((item) => item.id === id);
+    if (!block) return;
+    const nextRange = octaveShiftedRange(block.voicing.range, direction);
+    if (!nextRange) {
+      get().showToast(`已超出常见钢琴音域（${direction > 0 ? '无法再升高' : '无法再降低'}）`, 'error');
+      return;
+    }
+    const shift = direction * 12;
+    const blocks = project.blocks.map((item) =>
+      item.id === id
+        ? {
+            ...item,
+            voicing: { ...item.voicing, range: nextRange },
+            notes: item.notes.map((note) => ({ ...note, pitch: Math.max(0, Math.min(127, note.pitch + shift)) })),
+          }
+        : item,
+    );
+    const next = fillAccompaniment({ ...project, blocks }, { includeBass: project.bass.enabled });
+    get().commit(() => next);
+    get().showToast(`和弦已${direction > 0 ? '升高' : '降低'} 1 个八度`, 'success');
   },
 
   arrangeAll: () => {
@@ -609,12 +639,25 @@ export const useProjectStore = create<AppState>((set, get) => ({
     })),
 
   play: () => {
+    const state = get();
+    // 主播放按钮 / Space 跟随试听选择：有选区时从选区播放，否则整句从头播放
+    if (hasAuditionSelection(state.auditionStartTick, state.auditionEndTick)) {
+      get().playSelection();
+      return;
+    }
+    get().playRange(0, trackEndTick(state.project));
+  },
+
+  playRange: (startTick, endTick) => {
     const project = get().project;
+    const total = Math.max(1, trackEndTick(project));
+    const start = Math.max(0, Math.min(total - 1, Math.round(startTick)));
+    const end = Math.max(start + 1, Math.min(total, Math.round(endTick)));
     // 先更新界面状态，确保点击即反馈；音频初始化/恢复在后台完成，失败时回滚
-    set({ playing: true, playScope: 'full', playheadTick: 0 });
+    set({ playing: true, playScope: 'full', playheadTick: start });
     void (async () => {
       try {
-        await engine.play(project, { startTick: 0, endTick: trackEndTick(project) });
+        await engine.play(project, { startTick: start, endTick: end });
       } catch (error) {
         set({ playing: false, playScope: null });
         get().showToast(`播放失败：${(error as Error).message}`, 'error');
@@ -627,15 +670,7 @@ export const useProjectStore = create<AppState>((set, get) => ({
     const total = Math.max(1, trackEndTick(project));
     const start = Math.max(0, Math.min(get().auditionStartTick, total - 1));
     const end = Math.max(start + 1, Math.min(get().auditionEndTick ?? total, total));
-    set({ playing: true, playScope: 'full', playheadTick: start });
-    void (async () => {
-      try {
-        await engine.play(project, { startTick: start, endTick: end });
-      } catch (error) {
-        set({ playing: false, playScope: null });
-        get().showToast(`播放失败：${(error as Error).message}`, 'error');
-      }
-    })();
+    get().playRange(start, end);
   },
 
   playMelodyOnly: (withChords = false) => {
@@ -657,8 +692,10 @@ export const useProjectStore = create<AppState>((set, get) => ({
   },
 
   stop: () => {
+    const state = get();
+    const start = hasAuditionSelection(state.auditionStartTick, state.auditionEndTick) ? state.auditionStartTick : 0;
     engine.stop();
-    set({ playing: false, playScope: null, playheadTick: 0 });
+    set({ playing: false, playScope: null, playheadTick: start });
   },
 
   previewChord: (pitches) => {
@@ -688,7 +725,11 @@ export const useProjectStore = create<AppState>((set, get) => ({
 }));
 
 if (typeof window !== 'undefined') {
-  engine.on('ended', () => useProjectStore.setState({ playing: false, playScope: null, playheadTick: 0 }));
+  engine.on('ended', () => {
+    const state = useProjectStore.getState();
+    const start = hasAuditionSelection(state.auditionStartTick, state.auditionEndTick) ? state.auditionStartTick : 0;
+    useProjectStore.setState({ playing: false, playScope: null, playheadTick: start });
+  });
 }
 
 export function currentMelodyFit() {
