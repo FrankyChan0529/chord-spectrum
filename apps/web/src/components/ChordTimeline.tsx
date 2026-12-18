@@ -276,17 +276,11 @@ function TimelineHeader() {
           <span className="chip mono accent" data-tip="当前写入槽位；点击时间轴空白小节可切换">
             槽位 · 第 {Math.floor(store.activeSlotStart / bar) + 1} 小节
           </span>
-          <button
-            className="icon-btn"
-            data-tip="从下方试听标尺选择的起点/范围开始播放；未选择范围时播放到结尾"
-            onClick={store.playSelection}
-          >
-            <Icon name="play" size={13} />
-            从此处试听
-          </button>
-          <span className="chip mono" data-tip="点击或拖动下方试听标尺选择起点/范围（按 1/8 拍对齐）">
-            {auditionLabel(store.auditionStartTick, store.auditionEndTick, bar)}
-          </span>
+          {hasSelection && (
+            <span className="chip mono" data-tip="点击或拖动下方试听标尺选择起点/范围（按 1/8 拍对齐）；主播放按钮会自动从选择处开始">
+              定位 {auditionLabel(store.auditionStartTick, store.auditionEndTick, bar)}
+            </span>
+          )}
           <button
             type="button"
             className={`audition-clear${hasSelection ? ' live' : ''}`}
@@ -308,9 +302,6 @@ function TimelineHeader() {
             <Icon name="plus" size={13} />
             增加小节
           </button>
-          <button className="icon-btn" onClick={store.arrangeAll} data-tip="根据声部进行、转位与避让旋律规则，重新计算全部和弦块的排列">
-            自动排列
-          </button>
         </div>
       </div>
       <ChordTemplateBar />
@@ -318,7 +309,7 @@ function TimelineHeader() {
         <span className="toolbar-label">伴奏</span>
         <select
           aria-label="伴奏型"
-          data-tip="伴奏型：4 种柱式（长音/二分/四分/切分）或 4 种分解（上/下行/上下行/阿尔贝蒂）"
+          data-tip="伴奏型：4 种柱式（长音/二分/四分/切分）或 4 种分解（上/下行/上下行/阿尔贝蒂）；选择后立即重新填充伴奏"
           value={store.fillPatternId}
           onChange={(event) => store.setFillPattern(event.target.value)}
         >
@@ -326,25 +317,18 @@ function TimelineHeader() {
             <option key={preset.id} value={preset.id}>{preset.name}</option>
           ))}
         </select>
-        <button
-          className="primary"
-          data-tip="按所选伴奏型为全部未锁定和弦块生成伴奏；若开启低音轨会同步生成低音，不改写旋律"
-          onClick={() => store.runFill({ presetId: store.fillPatternId, withBass: true, variant: store.fillVariant })}
-        >
-          一键填充伴奏
-        </button>
         <button data-tip="换一个伴奏变体（确定性随机），立即重新填充" onClick={bumpVariant}>
           换一个
         </button>
         <span className="toolbar-sep" />
         <span className="toolbar-label">低音</span>
-        <label className="row tight small" data-tip="启用/关闭独立低音轨；低音会跟随转位与斜线低音">
+        <label className="row tight small" data-tip="启用/关闭独立低音轨；低音会跟随转位与斜线低音，切换后立即重新填充">
           <input type="checkbox" checked={project.bass.enabled} onChange={store.toggleBass} />
           低音轨
         </label>
         <select
           aria-label="低音预设"
-          data-tip="低音型：长根音 / 根-五交替 / 四分推进；自动跟随和弦实际低音（含转位）"
+          data-tip="低音型：长根音 / 根-五交替 / 四分推进；自动跟随和弦实际低音（含转位），切换后立即重排低音"
           value={project.bass.presetId}
           onChange={(event) => store.setBassPreset(event.target.value)}
           style={{ opacity: project.bass.enabled ? 1 : 0.5 }}
@@ -354,10 +338,19 @@ function TimelineHeader() {
           ))}
         </select>
         <span className="toolbar-sep" />
-        <label className="row tight small" data-tip="开启后：含旋律的小节里和弦排列重心下移，并避免高于旋律或与旋律形成小二度长音碰撞">
+        <label className="row tight small" data-tip="开启后：含旋律的小节里和弦排列重心下移，并避免高于旋律或与旋律形成小二度长音碰撞；切换后立即重新排列并填充">
           <input type="checkbox" checked={project.chords.avoidMelody} onChange={store.toggleAvoidMelody} />
           避让旋律
         </label>
+        <span className="toolbar-sep" />
+        <button
+          className="icon-btn"
+          data-tip="按声部进行、转位与避让旋律规则重算全部和弦排列，并立即按当前伴奏型填充"
+          onClick={store.arrangeAll}
+        >
+          <Icon name="spark" size={13} />
+          自动排列
+        </button>
       </div>
     </>
   );
@@ -519,20 +512,7 @@ export function ChordTimeline() {
                 </button>
                 <button
                   type="button"
-                  className="block-action-btn"
-                  data-testid={`play-from-start-${block.startTick}`}
-                  aria-label="从头试听到此处"
-                  data-tip="从头（第 1 小节）试听到本和弦块结束"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    store.playFromStartTo(block.startTick + block.durationTicks);
-                  }}
-                >
-                  <Icon name="skipBack" size={11} />
-                </button>
-                <button
-                  type="button"
-                  className="block-action-btn"
+                  className="block-action-btn play"
                   aria-label="试听该和弦块排列"
                   data-tip="试听该和弦块的实际排列（含伴奏型）"
                   onClick={(event) => {

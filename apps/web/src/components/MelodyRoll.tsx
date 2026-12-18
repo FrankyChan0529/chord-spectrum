@@ -54,9 +54,11 @@ function MelodyAuditionChip({ bar }: { bar: number }) {
   const hasSelection = hasAuditionSelection(startTick, endTick);
   return (
     <>
-      <span className="chip mono" data-tip="与和弦时间轴共享的试听/定位选区：点击卷帘上方定位尺可设置，也可在上方时间轴标尺拖动">
-        定位 {auditionLabel(startTick, endTick, bar)}
-      </span>
+      {hasSelection && (
+        <span className="chip mono" data-tip="与和弦时间轴共享的试听/定位选区：点击卷帘上方定位尺可设置，也可在上方时间轴标尺拖动">
+          定位 {auditionLabel(startTick, endTick, bar)}
+        </span>
+      )}
       <button
         type="button"
         className={`audition-clear${hasSelection ? ' live' : ''}`}
@@ -207,16 +209,10 @@ export function MelodyRoll() {
             className={`icon-btn${store.playing && store.playScope === 'melody_chords' ? ' primary' : ''}`}
             onClick={() => store.playMelodyOnly(true)}
             disabled={project.melody.notes.length === 0}
-            data-tip="播放旋律 + 和弦轻衬底（临时静音低音）"
+            data-tip="播放旋律 + 和弦轻衬底（临时静音低音）；再次点击顶部播放键可停止"
           >
             旋律+和弦
           </button>
-          {store.playing && (store.playScope === 'melody' || store.playScope === 'melody_chords') && (
-            <button className="icon-btn ghost" onClick={store.stop} data-tip="停止试听（Esc）">
-              <Icon name="stop" size={13} />
-              停止
-            </button>
-          )}
         </div>
         <button className="primary" onClick={() => store.generateMelodyAction()} data-tip="按当前预设、密度、音域与曲线来源生成一条旋律（同参数结果确定）">
           生成旋律
@@ -233,15 +229,6 @@ export function MelodyRoll() {
         <div className="spacer" />
         <div className="spacer" />
         <MelodyAuditionChip bar={bar} />
-        <button
-          className="icon-btn"
-          onClick={() => store.addPhraseBars(1)}
-          disabled={project.phraseBars >= 32}
-          data-tip={project.phraseBars >= 32 ? '已达到最大 32 小节' : '在乐句末尾追加 1 小节（卷帘、时间轴与情绪曲线同步扩展）'}
-        >
-          <Icon name="plus" size={13} />
-          增加小节
-        </button>
       </div>
       <MelodySoloBanner />
       <MelodyRollGrid notes={project.melody.notes} roleById={roleById} totalTicks={totalTicks} bar={bar} rollWidth={rollWidth} preferFlats={preferFlats} />

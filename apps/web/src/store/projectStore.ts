@@ -21,7 +21,7 @@ import {
   type Recommendation,
 } from '@chordspec/core/recommend';
 import { generateMelody, evaluateMelodyFit } from '@chordspec/core/melody';
-import { arrangeProject, fillAccompaniment, generateBassNotes } from '@chordspec/core/patterns';
+import { arrangeProject, fillAccompaniment } from '@chordspec/core/patterns';
 import { WebAudioEngine } from '@chordspec/audio';
 import type { AppState, ToastMessage } from './types';
 import {
@@ -61,6 +61,18 @@ function computeRecognition(project: Project, pitches: number[]) {
     key: project.key,
     tier: project.tier,
     allowRootOmission: project.tier === 'advanced',
+  });
+}
+
+/**
+ * 自动填充伴奏：伴奏型、变体、低音轨相关设置变化或自动排列后调用。
+ * 取代原来的「一键填充伴奏」按钮；已锁定和弦块由 fillAccompaniment 内部跳过。
+ */
+function autoFill(project: Project, options: { patternPresetId: string; variant: number }): Project {
+  return fillAccompaniment(project, {
+    patternPresetId: options.patternPresetId,
+    variant: options.variant,
+    includeBass: project.bass.enabled,
   });
 }
 
@@ -414,7 +426,10 @@ export const useProjectStore = create<AppState>((set, get) => ({
   },
 
   arrangeAll: () => {
-    get().commit((project) => fillAccompaniment(project, { includeBass: project.bass.enabled }));
+    // 自动排列后立即用当前伴奏型填充，无需再点「一键填充伴奏」
+    get().commit((project) =>
+      autoFill(project, { patternPresetId: get().fillPatternId, variant: get().fillVariant }),
+    );
     get().showToast('已自动排列声部并填充伴奏');
   },
 
@@ -433,46 +448,32 @@ export const useProjectStore = create<AppState>((set, get) => ({
 
   toggleBass: () => {
     const project = get().project;
-    if (project.bass.enabled) {
-      get().commit(() => ({ ...project, bass: { ...project.bass, enabled: false } }));
-      return;
-    }
-    const notes = generateBassNotes(project.blocks, project.bass.presetId, {
-      seed: project.meta.seed,
-      timeSignature: project.timeSignature,
-      gate: project.bass.gate,
-      humanizeMs: project.bass.humanizeMs,
-      humanizeVel: project.bass.humanizeVel,
-    });
-    get().commit(() => ({ ...project, bass: { ...project.bass, enabled: true, notes } }));
+    const enabled = !project.bass.enabled;
+    const next: Project = { ...project, bass: { ...project.bass, enabled } };
+    // 开关低音轨后立即重算伴奏与低音（关闭时保留已有低音音符，重新打开即可恢复）
+    get().commit(() => autoFill(next, { patternPresetId: get().fillPatternId, variant: get().fillVariant }));
   },
 
   setBassPreset: (presetId) => {
     const project = get().project;
-    const bass = { ...project.bass, presetId };
-    let next: Project = { ...project, bass };
-    if (project.bass.enabled) {
-      const notes = generateBassNotes(project.blocks, presetId, {
-        seed: project.meta.seed,
-        timeSignature: project.timeSignature,
-        gate: project.bass.gate,
-        humanizeMs: project.bass.humanizeMs,
-        humanizeVel: project.bass.humanizeVel,
-      });
-      next = { ...next, bass: { ...bass, notes } };
-    }
-    get().commit(() => next);
+    const next: Project = { ...project, bass: { ...project.bass, presetId } };
+    // 切换低音型立即重排低音（无需手动填充）
+    get().commit(() => autoFill(next, { patternPresetId: get().fillPatternId, variant: get().fillVariant }));
   },
 
   toggleAvoidMelody: () => {
     const project = get().project;
     const chords = { ...project.chords, avoidMelody: !project.chords.avoidMelody };
-    const next = arrangeProject({ ...project, chords });
-    get().commit(() => next);
+    const arranged = arrangeProject({ ...project, chords });
+    get().commit(() => autoFill(arranged, { patternPresetId: get().fillPatternId, variant: get().fillVariant }));
     get().showToast(project.chords.avoidMelody ? '已关闭伴奏避让旋律' : '已开启伴奏避让旋律（和弦低声部下移）');
   },
 
-  setFillPattern: (presetId) => set({ fillPatternId: presetId }),
+  setFillPattern: (presetId) => {
+    set({ fillPatternId: presetId });
+    // 切换伴奏型立即按新音型重新填充
+    get().commit((project) => autoFill(project, { patternPresetId: presetId, variant: get().fillVariant }));
+  },
 
   setTrackInstrument: (role, instrumentId) => get().commit((project) => patchTrackMix(project, role, { instrumentId })),
 

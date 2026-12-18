@@ -171,14 +171,6 @@ export function TopBar() {
           <Icon name={store.playing ? 'stop' : 'play'} size={15} />
           <span>{store.playing ? '停止' : '播放'}</span>
         </button>
-        <button
-          className="icon-btn ghost"
-          onClick={() => store.stop()}
-          title="停止（Esc）"
-          disabled={!store.playing}
-        >
-          <Icon name="stop" size={14} />
-        </button>
         {scopeLabel && <span className="chip accent live-chip">{scopeLabel}</span>}
       </div>
 

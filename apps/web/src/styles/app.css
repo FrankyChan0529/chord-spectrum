@@ -731,6 +731,12 @@ input[type='checkbox'] {
   background: color-mix(in srgb, var(--v-bright) 12%, transparent);
 }
 
+/* 块内试听：跨两列铺满，避免剩一个孤零零的小方块 */
+.block-actions .block-action-btn.play {
+  grid-column: 1 / -1;
+  width: auto;
+}
+
 .playhead {
   position: absolute;
   top: 0;
