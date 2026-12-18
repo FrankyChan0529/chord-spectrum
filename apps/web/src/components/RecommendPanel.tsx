@@ -159,10 +159,42 @@ export function RecommendPanel() {
   };
   return (
     <section className="panel">
-      <h2><span>推荐与重配</span><span className="hint">{hint}</span></h2>
-      <div className="segmented" role="tablist" aria-label="推荐类型">
-        <button role="tab" aria-selected={tab === 'single'} className={tab === 'single' ? 'active' : ''} onClick={() => setTab('single')}>单步推荐</button>
-        <button role="tab" aria-selected={tab === 'plans'} className={tab === 'plans' ? 'active' : ''} onClick={() => setTab('plans')}>整句重配</button>
+      <div className="panel-head">
+        <h2><span>推荐与重配</span><span className="hint">{hint}</span></h2>
+        <div className="segmented" role="tablist" aria-label="推荐类型">
+          <button role="tab" aria-selected={tab === 'single'} className={tab === 'single' ? 'active' : ''} onClick={() => setTab('single')}>单步推荐</button>
+          <button role="tab" aria-selected={tab === 'plans'} className={tab === 'plans' ? 'active' : ''} onClick={() => setTab('plans')}>整句重配</button>
+        </div>
+        {tab === 'single' ? (
+          <>
+            <div className="row tight" role="group" aria-label="推荐依据">
+              <span className="toolbar-label">依据</span>
+              {FOCUS_OPTIONS.map((option) => (
+                <button
+                  key={option.id}
+                  className={recommendFocus === option.id ? 'primary small' : 'small'}
+                  aria-pressed={recommendFocus === option.id}
+                  data-tip={option.hint}
+                  onClick={() => store.setRecommendFocus(option.id)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <div className="row tight" role="group" aria-label="单步推荐">
+              <button onClick={() => run('single', store.runOpeningRecommendations)} data-tip="按当前调性与所选推荐依据推荐 Top 5 起始和弦">首和弦推荐</button>
+              <button onClick={() => run('single', store.runNextRecommendations)} data-tip="在选中/激活和弦之后推荐 Top 5 下一和弦，含统一推荐分与分项">下一和弦推荐</button>
+            </div>
+          </>
+        ) : (
+          <div className="row tight" role="group" aria-label="整句生成与重配">
+            <button onClick={() => run('plans', store.runReharmonize)} data-tip="按目标情绪曲线用束搜索重配整句和弦（需先编辑目标曲线或应用色彩走向预设）">按曲线重配</button>
+            <button onClick={() => run('plans', store.runMelodyChords)} data-tip="根据旋律轨的音符与和弦贴合度搜索 Top 5 配和弦方案；应用时旋律不变">为旋律配和弦</button>
+            {store.lastAppliedPlanSnapshot && (
+              <button className="ghost small" onClick={store.revertLastPlan} data-tip="撤销上次应用的整句方案，方便 A/B 对比">还原应用前</button>
+            )}
+          </div>
+        )}
       </div>
       {recommendStale && (
         <div className="candidate" data-testid="recommend-stale">
@@ -171,68 +203,40 @@ export function RecommendPanel() {
         </div>
       )}
       {tab === 'single' ? (
-        <>
-          <div className="row tight" role="group" aria-label="推荐依据">
-            <span className="toolbar-label">依据</span>
-            {FOCUS_OPTIONS.map((option) => (
-              <button
-                key={option.id}
-                className={recommendFocus === option.id ? 'primary small' : 'small'}
-                data-tip={option.hint}
-                onClick={() => store.setRecommendFocus(option.id)}
-              >
-                {option.label}
-              </button>
+        recommendations.length === 0 ? (
+          <div className="dim">在时间轴写入和弦后，用首和弦/下一和弦推荐单步搭建；单击候选卡在右侧检视器对比，双击候选卡直接采用（与和弦库一致）。</div>
+        ) : (
+          <div className="recommend-scroll" data-testid="recommend-list">
+            {recommendations.map((rec, index) => (
+              <SingleResultCard
+                key={`${rec.chord.rootPc}-${rec.chord.quality}-${index}`}
+                rec={rec}
+                index={index}
+                stale={recommendStale}
+                onApply={() => store.applyRecommendation(rec)}
+                onPreview={() => store.previewChord(rec.voicing.length > 0 ? rec.voicing : [60, 64, 67])}
+                onInspect={() => inspect(rec.chord, `推荐 ${index + 1}`)}
+              />
             ))}
           </div>
-          <div className="row tight" role="group" aria-label="单步推荐">
-            <button onClick={() => run('single', store.runOpeningRecommendations)} data-tip="按当前调性与所选推荐依据推荐 Top 5 起始和弦">首和弦推荐</button>
-            <button onClick={() => run('single', store.runNextRecommendations)} data-tip="在选中/激活和弦之后推荐 Top 5 下一和弦，含统一推荐分与分项">下一和弦推荐</button>
-          </div>
-          {recommendations.length === 0 ? (
-            <div className="dim">在时间轴写入和弦后，用首和弦/下一和弦推荐单步搭建；单击候选卡在右侧检视器对比，双击候选卡直接采用（与和弦库一致）。</div>
-          ) : (
-            <div className="recommend-scroll" data-testid="recommend-list">
-              {recommendations.map((rec, index) => (
-                <SingleResultCard
-                  key={`${rec.chord.rootPc}-${rec.chord.quality}-${index}`}
-                  rec={rec}
-                  index={index}
-                  stale={recommendStale}
-                  onApply={() => store.applyRecommendation(rec)}
-                  onPreview={() => store.previewChord(rec.voicing.length > 0 ? rec.voicing : [60, 64, 67])}
-                  onInspect={() => inspect(rec.chord, `推荐 ${index + 1}`)}
-                />
-              ))}
-            </div>
-          )}
-        </>
+        )
       ) : (
-        <>
-          <div className="row tight" role="group" aria-label="整句生成与重配">
-            <button onClick={() => run('plans', store.runReharmonize)} data-tip="按目标情绪曲线用束搜索重配整句和弦（需先编辑目标曲线或应用色彩走向预设）">按曲线重配</button>
-            <button onClick={() => run('plans', store.runMelodyChords)} data-tip="根据旋律轨的音符与和弦贴合度搜索 Top 5 配和弦方案；应用时旋律不变">为旋律配和弦</button>
-            {store.lastAppliedPlanSnapshot && (
-              <button className="ghost small" onClick={store.revertLastPlan} data-tip="撤销上次应用的整句方案，方便 A/B 对比">还原应用前</button>
-            )}
+        plans.length === 0 ? (
+          <div className="dim">先编辑目标曲线，或先绘制/生成旋律，再生成整句方案；单击方案中的和弦名可在检视器分析，双击方案卡直接应用（与和弦库双击快速添加一致）。</div>
+        ) : (
+          <div className="recommend-scroll" data-testid="plan-list">
+            {plans.map((plan, index) => (
+              <PlanResultCard
+                key={plan.id}
+                plan={plan}
+                index={index}
+                stale={recommendStale}
+                onApply={() => store.applyPlan(plan)}
+                onInspect={(chordIndex) => inspect(plan.chords[chordIndex]!, `方案 ${index + 1} · 第 ${chordIndex + 1} 和弦`)}
+              />
+            ))}
           </div>
-          {plans.length === 0 ? (
-            <div className="dim">先编辑目标曲线，或先绘制/生成旋律，再生成整句方案；单击方案中的和弦名可在检视器分析，双击方案卡直接应用（与和弦库双击快速添加一致）。</div>
-          ) : (
-            <div className="recommend-scroll" data-testid="plan-list">
-              {plans.map((plan, index) => (
-                <PlanResultCard
-                  key={plan.id}
-                  plan={plan}
-                  index={index}
-                  stale={recommendStale}
-                  onApply={() => store.applyPlan(plan)}
-                  onInspect={(chordIndex) => inspect(plan.chords[chordIndex]!, `方案 ${index + 1} · 第 ${chordIndex + 1} 和弦`)}
-                />
-              ))}
-            </div>
-          )}
-        </>
+        )
       )}
     </section>
   );

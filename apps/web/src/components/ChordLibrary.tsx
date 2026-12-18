@@ -144,27 +144,42 @@ interface QualityGridProps {
   activeQuality: string;
   onPick: (qualityId: string) => void;
   onQuickAdd: (qualityId: string) => void;
+  onPreview: (chord: ChordSymbol) => void;
   onInspect: (chord: ChordSymbol, label: string) => void;
 }
 
-function QualityGrid({ options, activeQuality, onPick, onQuickAdd, onInspect }: QualityGridProps) {
+function QualityGrid({ options, activeQuality, onPick, onQuickAdd, onPreview, onInspect }: QualityGridProps) {
   return (
     <div className="quality-grid" data-testid="root-quality-list">
       {options.map(({ quality, chord }) => (
-        <button
-          key={quality.id}
-          type="button"
-          className={`quality-item${activeQuality === quality.id ? ' active' : ''}`}
-          data-tip={`${formatChordSymbol(chord)} · ${FAMILY_LABELS[quality.family] ?? quality.family}${quality.tier === 'advanced' ? ' · 高阶色彩' : ''}；单击在检视器分析，双击快速添加`}
-          onClick={() => {
-            onPick(quality.id);
-            onInspect(chord, `${FAMILY_LABELS[quality.family] ?? quality.family} · ${formatChordSymbol(chord)}`);
-          }}
-          onDoubleClick={() => onQuickAdd(quality.id)}
-        >
-          <span className="chord-name" style={{ fontSize: 14 }}>{formatChordSymbol(chord)}</span>
-          <span className="dim">{FAMILY_LABELS[quality.family] ?? quality.family}</span>
-        </button>
+        <div key={quality.id} className={`quality-cell${activeQuality === quality.id ? ' active' : ''}`}>
+          <button
+            type="button"
+            className={`quality-item${activeQuality === quality.id ? ' active' : ''}`}
+            data-tip={`${formatChordSymbol(chord)} · ${FAMILY_LABELS[quality.family] ?? quality.family}${quality.tier === 'advanced' ? ' · 高阶色彩' : ''}；单击在检视器分析，双击快速添加`}
+            onClick={() => {
+              onPick(quality.id);
+              onInspect(chord, `${FAMILY_LABELS[quality.family] ?? quality.family} · ${formatChordSymbol(chord)}`);
+            }}
+            onDoubleClick={() => onQuickAdd(quality.id)}
+          >
+            <span className="chord-name" style={{ fontSize: 14 }}>{formatChordSymbol(chord)}</span>
+            <span className="dim">{FAMILY_LABELS[quality.family] ?? quality.family}</span>
+          </button>
+          <button
+            type="button"
+            className="quality-audition"
+            aria-label={`试听 ${formatChordSymbol(chord)}`}
+            data-testid={`quality-preview-${quality.id}`}
+            data-tip="试听该和弦的候选排列；双击左侧卡片可快速添加到空小节"
+            onClick={(event) => {
+              event.stopPropagation();
+              onPreview(chord);
+            }}
+          >
+            <Icon name="play" size={10} />
+          </button>
+        </div>
       ))}
     </div>
   );
@@ -257,33 +272,35 @@ export function ChordLibrary() {
 
   return (
     <section className="panel">
-      <h2>
-        <span>和弦库</span>
-        <span className="hint" data-tip="蓝色高亮为当前写入槽位；未选中小节时双击目标为首个空小节">
-          {store.slotPinned ? `已选小节：第 ${slotBar} 小节` : `双击目标：第 ${quickTargetBar} 小节（首个空小节）`}
-        </span>
-      </h2>
-      <div className="grid-2">
-        <label className="field">
-          根音
-          <select aria-label="和弦根音" data-tip="选择根音，下方会列出该根音的全部可用和弦品质并给出 Top 3 参考" value={root} onChange={(event) => store.setLibraryRoot(event.target.value)}>
-            {ROOT_NAMES.map((item) => (
-              <option key={item} value={item}>{prettyNote(item)}</option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          档位品质（{project.tier === 'basic' ? '基础' : project.tier === 'extended' ? '扩展' : '高阶'}）
-          <select aria-label="和弦品质" data-tip="按当前档位筛选品质；下方列表与 Top 3 参考同步更新" value={activeQuality} onChange={(event) => setQuality(event.target.value)}>
-            {qualities.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.suffix || '大三和弦'} · {FAMILY_LABELS[item.family] ?? item.family}
-              </option>
-            ))}
-          </select>
-        </label>
+      <div className="panel-head">
+        <h2>
+          <span>和弦库</span>
+          <span className="hint" data-tip="蓝色高亮为当前写入槽位；未选中小节时双击目标为首个空小节">
+            {store.slotPinned ? `已选小节：第 ${slotBar} 小节` : `双击目标：第 ${quickTargetBar} 小节（首个空小节）`}
+          </span>
+        </h2>
+        <div className="grid-2">
+          <label className="field">
+            根音
+            <select aria-label="和弦根音" data-tip="选择根音，下方会列出该根音的全部可用和弦品质并给出 Top 3 参考" value={root} onChange={(event) => store.setLibraryRoot(event.target.value)}>
+              {ROOT_NAMES.map((item) => (
+                <option key={item} value={item}>{prettyNote(item)}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            档位品质（{project.tier === 'basic' ? '基础' : project.tier === 'extended' ? '扩展' : '高阶'}）
+            <select aria-label="和弦品质" data-tip="按当前档位筛选品质；下方列表与 Top 3 参考同步更新" value={activeQuality} onChange={(event) => setQuality(event.target.value)}>
+              {qualities.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.suffix || '大三和弦'} · {FAMILY_LABELS[item.family] ?? item.family}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <RootPiano rootPc={chord.rootPc} chordTonePcs={chordTonePcs} onPick={pickRootPc} />
       </div>
-      <RootPiano rootPc={chord.rootPc} chordTonePcs={chordTonePcs} onPick={pickRootPc} />
       <div className="section-title">Top 3 参考（{prettyNote(root)} 根音 · 调性/上下文排序）</div>
       <ReferenceList
         options={ranked}
@@ -320,6 +337,7 @@ export function ChordLibrary() {
         activeQuality={activeQuality}
         onPick={setQuality}
         onQuickAdd={quickAdd}
+        onPreview={previewChordVoicing}
         onInspect={(target, label) => inspectChordOption(target, label, 'library')}
       />
       <label className="field">
