@@ -118,6 +118,11 @@ export function projectScopeTicks(project: Project): number {
   return Math.max(project.phraseBars * barTicks(project.timeSignature), projectTotalTicks(project));
 }
 
+/** 编曲视图统一长度：时间轴、旋律卷帘与定位同步共用，保证同一 tick 在两处的相对位置一致。 */
+export function viewTotalTicks(project: Project): number {
+  return Math.max(projectScopeTicks(project), trackEndTick(project), barTicks(project.timeSignature));
+}
+
 export function blockAt(project: Project, tick: number): ReturnType<typeof chordBlockAt> {
   return chordBlockAt(project.blocks, tick);
 }

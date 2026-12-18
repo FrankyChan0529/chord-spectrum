@@ -21,6 +21,7 @@ import {
   octaveShiftedRange,
   auditionLabel,
   auditionPosition,
+  viewTotalTicks,
 } from '../model';
 import { barTicks } from '@chordspec/core/project';
 import { createChord } from '@chordspec/core/theory';
@@ -157,6 +158,18 @@ describe('web 工作台模型辅助', () => {
     expect(auditionPosition(3840, bar)).toBe('第 2 小节');
     expect(auditionPosition(4800, bar)).toBe('第 2 小节 · 第 2 拍');
     expect(auditionLabel(7680, null, bar)).toBe('从 第 3 小节 到结尾');
+  });
+
+  it('时间轴与旋律视图共用同一长度，保证同一 tick 位置一致', () => {
+    const project = createStarterProject();
+    project.phraseBars = 8;
+    const bar = barTicks(project.timeSignature);
+    const total = viewTotalTicks(project);
+    expect(total).toBeGreaterThanOrEqual(8 * bar);
+    expect(total).toBe(Math.max(projectScopeTicks(project), trackEndTick(project), bar));
+    // 增加小节后长度同步变大，两处视图不会出现「同一 tick 落在不同小节」
+    project.phraseBars = 11;
+    expect(viewTotalTicks(project)).toBeGreaterThan(total);
   });
 
   it('空白项目与槽位写入、自动排列', () => {
