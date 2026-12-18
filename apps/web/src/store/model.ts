@@ -22,6 +22,14 @@ import { generateMelody } from '@chordspec/core/melody';
 export const STORAGE_KEY = 'chordspec:project:v1';
 export const MELODY_GRID = 480;
 
+/** 和弦库根音下拉/根音钢琴使用的统一拼写顺序。 */
+export const ROOT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'] as const;
+
+/** 把和弦根音映射到和弦库使用的规范拼写（如 C# → Db、Gb → F#）。 */
+export function libraryRootForChord(chord: ChordSymbol): string {
+  return ROOT_NAMES[chord.rootPc] ?? 'C';
+}
+
 export function persistProject(project: Project): void {
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, JSON.stringify(project));

@@ -33,6 +33,7 @@ import {
   createStarterProject,
   firstEmptyBar,
   keyFromSelection,
+  libraryRootForChord,
   resolveQuickAddTick,
   loadStoredProject,
   inversionFromChord,
@@ -68,6 +69,7 @@ function resetTransient() {
     activeSlotStart: 0,
     slotPinned: false,
     inspectedChord: null,
+    libraryRoot: 'C',
     selectedPitches: [] as number[],
     recognition: null,
     recMode: 'none' as const,
@@ -89,6 +91,7 @@ export const useProjectStore = create<AppState>((set, get) => ({
   activeSlotStart: 0,
   slotPinned: false,
   inspectedChord: null,
+  libraryRoot: 'C',
   selectedPitches: [],
   recognition: null,
   recMode: 'none',
@@ -211,14 +214,26 @@ export const useProjectStore = create<AppState>((set, get) => ({
   setActiveSlot: (tick) => {
     const project = get().project;
     const block = chordBlockAt(project.blocks, tick) ?? project.blocks.find((item) => item.startTick === tick) ?? null;
-    set({ activeSlotStart: tick, selectedBlockId: block?.id ?? null, slotPinned: true });
+    set({
+      activeSlotStart: tick,
+      selectedBlockId: block?.id ?? null,
+      slotPinned: true,
+      // 单击已有和弦的小节：和弦库根音同步为该和弦根音
+      ...(block ? { libraryRoot: libraryRootForChord(block.chord) } : {}),
+    });
   },
   selectBlock: (id) => {
     const block = id ? get().project.blocks.find((item) => item.id === id) ?? null : null;
-    set({ selectedBlockId: id, activeSlotStart: block?.startTick ?? get().activeSlotStart, slotPinned: true });
+    set({
+      selectedBlockId: id,
+      activeSlotStart: block?.startTick ?? get().activeSlotStart,
+      slotPinned: true,
+      ...(block ? { libraryRoot: libraryRootForChord(block.chord) } : {}),
+    });
   },
   inspectChord: (chord, label, source) => set({ inspectedChord: { chord, label, source } }),
   clearInspectedChord: () => set({ inspectedChord: null }),
+  setLibraryRoot: (root) => set({ libraryRoot: root }),
 
   togglePitch: (pitch) => {
     const state = get();

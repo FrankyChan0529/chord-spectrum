@@ -16,6 +16,7 @@ import {
   melodyCellOccupied,
   resizeMelodyNote,
   applyChordTemplate,
+  libraryRootForChord,
 } from '../model';
 import { barTicks } from '@chordspec/core/project';
 import { createChord } from '@chordspec/core/theory';
@@ -34,6 +35,13 @@ describe('web 工作台模型辅助', () => {
     expect(project.melody.notes.length).toBeGreaterThan(4);
     const fit = evaluateMelodyFit(project, { startTick: 0, endTick: projectScopeTicks(project) });
     expect(fit.fit).toBeGreaterThanOrEqual(55);
+  });
+
+  it('点击已有和弦小节时，和弦库根音按规范拼写同步', () => {
+    expect(libraryRootForChord(createChord('C', 'maj7'))).toBe('C');
+    expect(libraryRootForChord(createChord('C#', 'maj'))).toBe('Db');
+    expect(libraryRootForChord(createChord('Gb', 'maj'))).toBe('F#');
+    expect(libraryRootForChord(createChord('Bb', 'm7'))).toBe('Bb');
   });
 
   it('套用和弦模板：空和弦区直接写入，非空替换全部和弦并保留旋律与音色', () => {

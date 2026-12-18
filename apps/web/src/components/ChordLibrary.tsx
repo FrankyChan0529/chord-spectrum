@@ -17,11 +17,10 @@ import {
 import { voicingCandidates } from '@chordspec/core/voicing';
 import { rankRootQualities, type RootQualityOption } from '@chordspec/core/recommend';
 import { barTicks } from '@chordspec/core/project';
-import { resolveQuickAddTick } from '../store/model';
+import { ROOT_NAMES, resolveQuickAddTick } from '../store/model';
 import { inspectChordOption } from '../store/inspect';
 import { Icon } from './Icon';
 
-const ROOTS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const WHITE_PCS = new Set([0, 2, 4, 5, 7, 9, 11]);
 const FAMILY_LABELS: Record<string, string> = {
   triad: '三和弦',
@@ -76,14 +75,14 @@ function RootPiano({ rootPc, chordTonePcs, onPick }: RootPianoProps) {
       <button
         key={key.pitch}
         type="button"
-        aria-label={`根音 ${prettyNote(ROOTS[key.pc] ?? 'C')}`}
-        data-tip={`点击选择根音 ${prettyNote(ROOTS[key.pc] ?? 'C')}；蓝点为当前和弦音`}
+        aria-label={`根音 ${prettyNote(ROOT_NAMES[key.pc] ?? 'C')}`}
+        data-tip={`点击选择根音 ${prettyNote(ROOT_NAMES[key.pc] ?? 'C')}；蓝点为当前和弦音`}
         className={className}
         style={style}
         onClick={() => onPick(key.pc)}
       >
         {dot && <span className="key-dot" />}
-        {key.isWhite ? prettyNote(ROOTS[key.pc] ?? 'C') : ''}
+        {key.isWhite ? prettyNote(ROOT_NAMES[key.pc] ?? 'C') : ''}
       </button>
     );
   };
@@ -184,7 +183,7 @@ function slotContext(blocks: { startTick: number; durationTicks: number; chord: 
 export function ChordLibrary() {
   const store = useProjectStore();
   const project = store.project;
-  const [root, setRoot] = useState('C');
+  const root = store.libraryRoot;
   const [quality, setQuality] = useState('maj7');
   const [inversion, setInversion] = useState<number | 'auto'>('auto');
   const [family, setFamily] = useState<QualityFamily | 'all'>('all');
@@ -244,7 +243,7 @@ export function ChordLibrary() {
   const slotBar = Math.floor(store.activeSlotStart / bar) + 1;
   const quickTargetBar = Math.floor((store.slotPinned ? store.activeSlotStart : resolveQuickAddTick(project, false, store.activeSlotStart)) / bar) + 1;
   const inversionLabel = effectiveInversion === 'auto' ? '自动排列' : INVERSION_NAMES[effectiveInversion] ?? `转位 ${effectiveInversion}`;
-  const pickRootPc = (pc: number) => setRoot(ROOTS[pc] ?? 'C');
+  const pickRootPc = (pc: number) => store.setLibraryRoot(ROOT_NAMES[pc] ?? 'C');
   const previewChordVoicing = (target: ChordSymbol) => {
     const pitches = voicingCandidates(target)[0] ?? [60, 64, 67];
     store.previewChord(pitches);
@@ -266,8 +265,8 @@ export function ChordLibrary() {
       <div className="grid-2">
         <label className="field">
           根音
-          <select aria-label="和弦根音" data-tip="选择根音，下方会列出该根音的全部可用和弦品质并给出 Top 3 参考" value={root} onChange={(event) => setRoot(event.target.value)}>
-            {ROOTS.map((item) => (
+          <select aria-label="和弦根音" data-tip="选择根音，下方会列出该根音的全部可用和弦品质并给出 Top 3 参考" value={root} onChange={(event) => store.setLibraryRoot(event.target.value)}>
+            {ROOT_NAMES.map((item) => (
               <option key={item} value={item}>{prettyNote(item)}</option>
             ))}
           </select>

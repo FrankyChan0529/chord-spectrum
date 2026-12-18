@@ -35,6 +35,8 @@ export interface AppState {
   /** 用户是否显式选中小节/和弦块（用于双击快速添加时区分「选中小节」与「首个空小节」） */
   slotPinned: boolean;
   inspectedChord: InspectedChord | null;
+  /** 和弦库当前根音；点击已有和弦的小节时会同步为该和弦根音。 */
+  libraryRoot: string;
   selectedPitches: number[];
   recognition: RecognitionResult | null;
   recMode: RecMode;
@@ -69,6 +71,7 @@ export interface AppState {
   selectBlock: (id: string | null) => void;
   inspectChord: (chord: ChordSymbol, label: string, source: InspectedChord['source']) => void;
   clearInspectedChord: () => void;
+  setLibraryRoot: (root: string) => void;
 
   togglePitch: (pitch: number) => void;
   clearPitches: () => void;
