@@ -64,6 +64,7 @@ export {
   type OpeningResult,
   type NextOptions,
   type NextResult,
+  type RecommendContext,
 } from './single';
 export {
   searchPlans,

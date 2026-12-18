@@ -44,6 +44,7 @@ import {
   patchTrackMix,
   persistProject,
   projectScopeTicks,
+  recommendSlotFor,
   removeBlock,
   toggleMelodyCell as toggleCellModel,
   paintMelodyCells as paintMelodyCellsModel,
@@ -82,6 +83,8 @@ function resetTransient() {
     plans: [],
     recommendStale: false,
     recommendFocus: 'balanced' as const,
+    recommendContext: 'prevOnly' as const,
+    recommendAutoMode: 'next' as const,
     playheadTick: 0,
     playing: false,
     playScope: null,
@@ -109,6 +112,8 @@ export const useProjectStore = create<AppState>((set, get) => ({
   plans: [],
   recommendStale: false,
   recommendFocus: 'balanced',
+  recommendContext: 'prevOnly',
+  recommendAutoMode: 'next',
   recommendSlotStart: 0,
   recommendSlotDuration: 3840,
   toast: null,
@@ -229,20 +234,33 @@ export const useProjectStore = create<AppState>((set, get) => ({
   setActiveSlot: (tick) => {
     const project = get().project;
     const block = chordBlockAt(project.blocks, tick) ?? project.blocks.find((item) => item.startTick === tick) ?? null;
+    const slot = recommendSlotFor(project, tick);
+    const hasResults = get().recommendations.length > 0 || get().plans.length > 0;
     set({
       activeSlotStart: tick,
       selectedBlockId: block?.id ?? null,
       slotPinned: true,
+      // 单步推荐槽位跟随选中小节，并按「前面是否已有和弦」自动切换首和弦/续接
+      recommendSlotStart: slot.start,
+      recommendSlotDuration: slot.duration,
+      recommendAutoMode: slot.hasPrev ? 'next' : 'opening',
+      recommendStale: hasResults ? true : get().recommendStale,
       // 单击已有和弦的小节：和弦库根音/品质同步为该和弦
       ...(block ? { libraryRoot: libraryRootForChord(block.chord), libraryQuality: block.chord.quality } : {}),
     });
   },
   selectBlock: (id) => {
     const block = id ? get().project.blocks.find((item) => item.id === id) ?? null : null;
+    const slot = recommendSlotFor(get().project, block?.startTick ?? get().activeSlotStart);
+    const hasResults = get().recommendations.length > 0 || get().plans.length > 0;
     set({
       selectedBlockId: id,
       activeSlotStart: block?.startTick ?? get().activeSlotStart,
       slotPinned: true,
+      recommendSlotStart: slot.start,
+      recommendSlotDuration: slot.duration,
+      recommendAutoMode: slot.hasPrev ? 'next' : 'opening',
+      recommendStale: hasResults ? true : get().recommendStale,
       ...(block ? { libraryRoot: libraryRootForChord(block.chord), libraryQuality: block.chord.quality } : {}),
     });
   },
@@ -500,20 +518,30 @@ export const useProjectStore = create<AppState>((set, get) => ({
     set({ recommendFocus: focus, recommendStale: hasResults ? true : state.recommendStale });
   },
 
+  setRecommendContext: (mode) => {
+    const state = get();
+    const hasResults = state.recommendations.length > 0 || state.plans.length > 0;
+    set({ recommendContext: mode, recommendStale: hasResults ? true : state.recommendStale });
+  },
+
   runOpeningRecommendations: () => {
     const state = get();
     const project = state.project;
+    // 首和弦推荐同样跟随选中小节（把该小节当作乐句起点处理）
+    const slot = recommendSlotFor(project, state.activeSlotStart);
     const result = recommendOpeningChords(project, {
       limit: 5,
-      slotStartTick: 0,
-      slotDurationTicks: barTicks(project.timeSignature),
+      slotStartTick: slot.start,
+      slotDurationTicks: slot.duration,
       focus: state.recommendFocus,
     });
     set({
       recommendations: result.recommendations,
       recMode: 'opening',
-      recommendSlotStart: 0,
-      recommendSlotDuration: barTicks(project.timeSignature),
+      recommendSlotStart: slot.start,
+      recommendSlotDuration: slot.duration,
+      recommendAutoMode: 'opening',
+      activeSlotStart: slot.start,
       plans: [],
       recommendStale: false,
     });
@@ -523,27 +551,35 @@ export const useProjectStore = create<AppState>((set, get) => ({
     const state = get();
     const project = state.project;
     const bar = barTicks(project.timeSignature);
-    const active = chordBlockAt(project.blocks, state.activeSlotStart);
-    const start = active ? active.startTick + active.durationTicks : state.activeSlotStart;
-    const duration = bar;
-    const isLast = start + duration >= project.phraseBars * bar;
+    // 推荐槽位 = 当前选中的小节/和弦块（上下文取自它前面的和弦）
+    const slot = recommendSlotFor(project, state.activeSlotStart);
+    const isLast = slot.start + slot.duration >= project.phraseBars * bar;
     const result = recommendNextChords(project, {
-      slotStartTick: start,
-      slotDurationTicks: duration,
+      slotStartTick: slot.start,
+      slotDurationTicks: slot.duration,
       isLastSlot: isLast,
       ending: project.recommend.ending,
       focus: state.recommendFocus,
+      context: state.recommendContext,
     });
     set({
       recommendations: result.recommendations,
       recMode: 'next',
-      recommendSlotStart: start,
-      recommendSlotDuration: duration,
-      activeSlotStart: start,
+      recommendSlotStart: slot.start,
+      recommendSlotDuration: slot.duration,
+      recommendAutoMode: 'next',
+      activeSlotStart: slot.start,
       plans: [],
       recommendStale: false,
     });
     if (result.warning) get().showToast(result.warning);
+  },
+
+  runSlotRecommendations: () => {
+    const project = get().project;
+    const slot = recommendSlotFor(project, get().activeSlotStart);
+    if (slot.hasPrev) get().runNextRecommendations();
+    else get().runOpeningRecommendations();
   },
 
   applyRecommendation: (rec) => {

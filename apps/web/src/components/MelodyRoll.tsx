@@ -468,13 +468,44 @@ function MelodyRuler({ totalTicks, bar, rollWidth }: { totalTicks: number; bar: 
   );
 }
 
-/** 定位尺行：定位尺 + 吸附在右端的「取消区间选择」，与时间轴保持同一交互。 */
-function MelodyRulerRow({ totalTicks, bar, rollWidth }: { totalTicks: number; bar: number; rollWidth: number }) {
+/** 定位尺行：独立滚动并与旋律卷帘同步；「取消区间选择」独占右侧槽位，不覆盖定位尺。 */
+function MelodyRulerRow({
+  totalTicks,
+  bar,
+  rollWidth,
+  scrollRef,
+}: {
+  totalTicks: number;
+  bar: number;
+  rollWidth: number;
+  scrollRef: React.RefObject<HTMLDivElement | null>;
+}) {
   const hasSelection = useProjectStore((state) => hasAuditionSelection(state.auditionStartTick, state.auditionEndTick));
   const clearSelection = useProjectStore((state) => state.clearAuditionSelection);
+  const rulerRef = useRef<HTMLDivElement | null>(null);
+  const lockRef = useRef(false);
+  const pull = (from: HTMLDivElement | null, to: HTMLDivElement | null) => {
+    if (!from || !to || lockRef.current) return;
+    lockRef.current = true;
+    to.scrollLeft = from.scrollLeft;
+    requestAnimationFrame(() => { lockRef.current = false; });
+  };
+  useEffect(() => {
+    const grid = scrollRef.current;
+    if (!grid) return undefined;
+    const handler = () => pull(grid, rulerRef.current);
+    grid.addEventListener('scroll', handler, { passive: true });
+    return () => grid.removeEventListener('scroll', handler);
+  }, [scrollRef]);
   return (
     <div className="roll-ruler-row">
-      <MelodyRuler totalTicks={totalTicks} bar={bar} rollWidth={rollWidth} />
+      <div
+        className="roll-ruler-scroll"
+        ref={rulerRef}
+        onScroll={() => pull(rulerRef.current, scrollRef.current)}
+      >
+        <MelodyRuler totalTicks={totalTicks} bar={bar} rollWidth={rollWidth} />
+      </div>
       <button
         type="button"
         className={`audition-clear${hasSelection ? ' live' : ''}`}
@@ -605,9 +636,9 @@ function MelodyRollGrid({ notes, roleById, totalTicks, bar, rollWidth, preferFla
   const selEnd = auditionEnd === null ? totalTicks : Math.min(auditionEnd, totalTicks);
 
   return (
-    <div className="roll-scroll" ref={scrollRef}>
-      <div className="roll-inner" style={{ width: `${rollWidth}px`, minWidth: '100%' }}>
-        <MelodyRulerRow totalTicks={totalTicks} bar={bar} rollWidth={rollWidth} />
+    <>
+      <MelodyRulerRow totalTicks={totalTicks} bar={bar} rollWidth={rollWidth} scrollRef={scrollRef} />
+      <div className="roll-scroll" ref={scrollRef}>
         <svg
           className="roll"
           viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
@@ -688,14 +719,14 @@ function MelodyRollGrid({ notes, roleById, totalTicks, bar, rollWidth, preferFla
             pointerEvents="none"
           />
         </svg>
+        {hover && (
+          <div className="roll-hover-badge" data-testid="melody-roll-pitch" style={{ left: hover.left, top: hover.top }}>
+            {pitchToNoteName(hover.pitch, preferFlats)}
+            {hover.detail ? ` · ${hover.detail}` : ''}
+          </div>
+        )}
       </div>
-      {hover && (
-        <div className="roll-hover-badge" data-testid="melody-roll-pitch" style={{ left: hover.left, top: hover.top }}>
-          {pitchToNoteName(hover.pitch, preferFlats)}
-          {hover.detail ? ` · ${hover.detail}` : ''}
-        </div>
-      )}
-    </div>
+    </>
   );
 }
 

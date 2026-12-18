@@ -50,6 +50,16 @@ export function auditionLabel(start: number, end: number | null, bar: number): s
   return `${auditionPosition(start, bar)} → ${auditionPosition(end, bar)}`;
 }
 
+/** 推荐槽位：跟随时间轴选中的小节/和弦块，并判断其前面是否已有和弦（即是否为首和弦）。 */
+export function recommendSlotFor(project: Project, tick: number): { start: number; duration: number; hasPrev: boolean } {
+  const bar = barTicks(project.timeSignature);
+  const block = chordBlockAt(project.blocks, tick) ?? project.blocks.find((item) => item.startTick === tick) ?? null;
+  const start = block?.startTick ?? Math.floor(Math.max(0, tick) / bar) * bar;
+  const duration = block?.durationTicks ?? bar;
+  const hasPrev = project.blocks.some((item) => item.startTick < start);
+  return { start, duration, hasPrev };
+}
+
 /** 88 键钢琴常见音域 A0–C8。 */
 export const PIANO_RANGE: [number, number] = [21, 108];
 

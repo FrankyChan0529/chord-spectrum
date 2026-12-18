@@ -147,32 +147,67 @@ function TimelineAudition({ totalTicks, bar, minWidth }: { totalTicks: number; b
   const bars = Math.max(1, Math.ceil(totalTicks / bar));
   const hasSelection = hasAuditionSelection(store.auditionStartTick, store.auditionEndTick);
   return (
-    <div className="audition-strip">
-      <div className="timeline-audition" style={{ minWidth: `${minWidth}px` }}>
+    <div className="timeline-audition" style={{ minWidth: `${minWidth}px` }}>
+      <div
+        className="audition-track"
+        data-testid="audition-track"
+        data-tip="试听选择：点击设为起点（播放到结尾）；按住拖动选择试听范围；按 1/8 拍对齐"
+        onPointerDown={handleDown}
+        onPointerMove={handleMove}
+        onPointerUp={handleUp}
+        onPointerCancel={handleUp}
+        onDoubleClick={(event) => {
+          event.preventDefault();
+          if (hasSelection) store.clearAuditionSelection();
+        }}
+      >
+        {Array.from({ length: bars }, (_, index) => (
+          <span key={index} className="audition-bar" style={{ left: `${((index * bar) / totalTicks) * 100}%` }}>{index + 1}</span>
+        ))}
+        <div className="audition-selection" style={{ left: `${left}%`, width: `${width}%` }} />
+        <div className="audition-start-handle" style={{ left: `${left}%` }} />
         <div
-          className="audition-track"
-          data-testid="audition-track"
-          data-tip="试听选择：点击设为起点（播放到结尾）；按住拖动选择试听范围；按 1/8 拍对齐"
-          onPointerDown={handleDown}
-          onPointerMove={handleMove}
-          onPointerUp={handleUp}
-          onPointerCancel={handleUp}
-          onDoubleClick={(event) => {
-            event.preventDefault();
-            if (hasSelection) store.clearAuditionSelection();
-          }}
-        >
-          {Array.from({ length: bars }, (_, index) => (
-            <span key={index} className="audition-bar" style={{ left: `${((index * bar) / totalTicks) * 100}%` }}>{index + 1}</span>
-          ))}
-          <div className="audition-selection" style={{ left: `${left}%`, width: `${width}%` }} />
-          <div className="audition-start-handle" style={{ left: `${left}%` }} />
-          <div
-            className={`audition-playhead${store.playing ? ' active' : ''}`}
-            data-testid="audition-playhead"
-            style={{ left: `calc(${Math.max(0, Math.min(100, (store.playheadTick / totalTicks) * 100))}% - 0.5px)` }}
-          />
-        </div>
+          className={`audition-playhead${store.playing ? ' active' : ''}`}
+          data-testid="audition-playhead"
+          style={{ left: `calc(${Math.max(0, Math.min(100, (store.playheadTick / totalTicks) * 100))}% - 0.5px)` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** 定位尺行：独立滚动并与音轨同步；「取消区间选择」独占右侧槽位，不覆盖任何内容。 */
+function TimelineRulerRow({
+  totalTicks,
+  bar,
+  gridRef,
+}: {
+  totalTicks: number;
+  bar: number;
+  gridRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  const store = useProjectStore();
+  const hasSelection = hasAuditionSelection(store.auditionStartTick, store.auditionEndTick);
+  const rulerRef = useRef<HTMLDivElement | null>(null);
+  const lockRef = useRef(false);
+  const bars = Math.max(1, Math.ceil(totalTicks / bar));
+  const pull = (from: HTMLDivElement | null, to: HTMLDivElement | null) => {
+    if (!from || !to || lockRef.current) return;
+    lockRef.current = true;
+    to.scrollLeft = from.scrollLeft;
+    requestAnimationFrame(() => { lockRef.current = false; });
+  };
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return undefined;
+    const handler = () => pull(grid, rulerRef.current);
+    grid.addEventListener('scroll', handler, { passive: true });
+    return () => grid.removeEventListener('scroll', handler);
+  }, [gridRef]);
+  return (
+    <div className="timeline-ruler-row">
+      <div className="timeline-ruler-scroll" ref={rulerRef} onScroll={() => pull(rulerRef.current, gridRef.current)}>
+        <TimelineAudition totalTicks={totalTicks} bar={bar} minWidth={Math.max(640, bars * 112)} />
       </div>
       <button
         type="button"
@@ -342,8 +377,8 @@ export function ChordTimeline() {
   return (
     <section className="panel timeline-panel">
       <TimelineHeader />
+      <TimelineRulerRow totalTicks={totalTicks} bar={bar} gridRef={scrollRef} />
       <div className="timeline-scroll" ref={scrollRef}>
-      <TimelineAudition totalTicks={totalTicks} bar={bar} minWidth={Math.max(640, bars * 112)} />
       <div className="timeline" data-testid="chord-timeline" style={{ minWidth: `${Math.max(640, bars * 112)}px` }}>
         {Array.from({ length: bars }, (_, index) => {
           // 以真实小节长度排布槽位：拍号变化或旋律超出乐句时仍与和弦块对齐

@@ -11,6 +11,7 @@ import {
   barTicks,
   type ChordBlock,
   type EndingMode,
+  type KeySig,
   type Project,
 } from '../project';
 import { inherentEmotion, resolveTargetCurves, scoreChord, type EmotionScore } from '../emotion';
@@ -282,6 +283,73 @@ export function recommendOpeningChords(project: Project, options: OpeningOptions
   return { targetV, targetT, recommendations: results.slice(0, options.limit ?? DEFAULT_NEXT_LIMIT) };
 }
 
+interface NextReasonInput {
+  chord: ChordSymbol;
+  prevChord: ChordSymbol | null;
+  nextChord: ChordSymbol | null;
+  key: KeySig;
+  predicted: EmotionScore;
+  targetV: number;
+  targetT: number;
+  cf: number;
+  fn: number;
+  nf: number;
+  avgMove: number;
+  voiceLead: number;
+  novelty: number;
+  cad: number;
+  wColor: number;
+  wVL: number;
+  wNovelty: number;
+  wPrev: number;
+  wNext: number;
+  melodyFit: CandidateFit | null;
+}
+
+/** 续接推荐的可解释理由（含「前后都看」时的后向衔接）。 */
+function buildNextReasons(input: NextReasonInput): string[] {
+  const { chord, prevChord, nextChord, key, predicted, targetV, targetT, cf, fn, nf, avgMove, voiceLead } = input;
+  const factors = [
+    { text: `张力 ${predicted.tension}，贴合目标 V${Math.round(targetV)}/T${Math.round(targetT)}（贴合度 ${Math.round(cf * 100)}%）`, weight: input.wColor * cf },
+    prevChord
+      ? { text: `${formatChordSymbol(prevChord)}→${formatChordSymbol(chord)}：${describeRootMotion(prevChord, chord)}，${functionLabel(chord.rootPc, chord.quality, key)}`, weight: input.wPrev * fn }
+      : { text: `开场先验 ${Math.round(openingPrior(chord, key) * 100)}%`, weight: input.wPrev * fn },
+    { text: `上方声部平均移动 ${avgMove.toFixed(1)} 个半音`, weight: input.wVL * voiceLead },
+    { text: `近 4 块新颖度 ${Math.round(input.novelty * 100)}%`, weight: input.wNovelty * input.novelty },
+  ];
+  if (input.cad !== 0) factors.push({ text: input.cad > 0 ? '位于句末，获得终止偏好' : '位于句末，不稳定性略降', weight: Math.abs(input.cad) + 0.2 });
+  if (nextChord) {
+    factors.push({
+      text: `接后续 ${formatChordSymbol(nextChord)}：${describeRootMotion(chord, nextChord)}（衔接 ${Math.round(nf * 100)}%）`,
+      weight: input.wNext * nf,
+    });
+  }
+  const extra: string[] = [];
+  if (input.melodyFit) {
+    const worst = input.melodyFit.worstNotes[0];
+    extra.push(`旋律贴合：${input.melodyFit.level}（${Math.round(input.melodyFit.value * 100)}）${worst ? `；${worst.reason}` : ''}`);
+  }
+  return buildFactorReasons(factors, extra);
+}
+
+
+
+/** 续接推荐的上下文算法。 */
+export type RecommendContext = 'prevOnly' | 'bothSides';
+
+/** 槽位之后最近的既有和弦（用于「前后都看」）。 */
+function findNextChord(project: Project, slotEndTick: number): ChordSymbol | null {
+  const next = [...project.blocks]
+    .filter((block) => block.startTick >= slotEndTick)
+    .sort((a, b) => a.startTick - b.startTick)[0];
+  return next?.chord ?? null;
+}
+
+/** 两个和弦之间的衔接度（根音进行 + 功能转移）。 */
+function transitionFit(from: ChordSymbol, to: ChordSymbol, key: KeySig): number {
+  return 0.5 * rootMotion(from.rootPc, to.rootPc) + 0.5 * functionTransition(from, to, key);
+}
+
 export interface NextOptions {
   slotStartTick: number;
   slotDurationTicks: number;
@@ -292,6 +360,8 @@ export interface NextOptions {
   ending?: EndingMode;
   limit?: number;
   maxCandidates?: number;
+  /** 上下文算法：只看前面（默认）或前后都看（利用槽位之后的既有和弦）。 */
+  context?: RecommendContext;
 }
 
 export interface NextResult {
@@ -299,6 +369,55 @@ export interface NextResult {
   targetT: number;
   recommendations: Recommendation[];
   warning?: string;
+}
+
+interface NextWeights {
+  wColor: number;
+  wFunc: number;
+  wVL: number;
+  wNovelty: number;
+  wSimple: number;
+}
+
+interface NextShortlistInput {
+  targetV: number;
+  targetT: number;
+  prevChord: ChordSymbol | null;
+  weights: NextWeights;
+  wPrev: number;
+  wNext: number;
+  nextFitOf: (chord: ChordSymbol) => number;
+  recent: ChordSymbol[];
+  seen: ReadonlySet<string>;
+  ending: EndingMode;
+  isLastSlot: boolean;
+}
+
+/** 续接推荐的粗排短名单（含后向衔接近似分）。 */
+function buildNextShortlist(project: Project, key: KeySig, input: NextShortlistInput) {
+  return candidatePool(key, project.tier)
+    .map((chord) => {
+      const inherent = inherentEmotion(chord, key);
+      const cf = colorFit(inherent.baseV, inherent.baseT, input.targetV, input.targetT);
+      const fn = input.prevChord
+        ? 0.5 * rootMotion(input.prevChord.rootPc, chord.rootPc) + 0.5 * functionTransition(input.prevChord, chord, key)
+        : openingPrior(chord, key);
+      const novelty = noveltyOf(chord, input.recent, input.seen);
+      const simple = 1 - qualityComplexity(chord);
+      const cad = input.isLastSlot ? cadenceBias(chord, key, input.ending) : 0;
+      const nf = input.nextFitOf(chord);
+      const approx =
+        input.weights.wColor * cf +
+        input.wPrev * fn +
+        input.wNext * nf +
+        input.weights.wVL * 0.85 +
+        input.weights.wNovelty * novelty +
+        input.weights.wSimple * simple +
+        cad;
+      return { chord, approx, inherent, cf, fn, nf, novelty, simple, cad };
+    })
+    .sort((a, b) => b.approx - a.approx || chordKey(a.chord).localeCompare(chordKey(b.chord)))
+    .slice(0, 70);
 }
 
 /** 下一步推荐（设计稿 4.5.3）。 */
@@ -316,38 +435,35 @@ export function recommendNextChords(project: Project, options: NextOptions): Nex
     ? scoreChord(prevChord, { key, instrumentId: project.chords.instrumentId, voicing: prevVoicing ?? undefined })
     : null;
   const weights = resolveNextWeights(options.exploration ?? project.recommend.exploration, options.focus);
+  // 「前后都看」：把后续既有和弦纳入评分；权重从前向衔接中分出一部分给后向衔接
+  const nextChord = options.context === 'bothSides' ? findNextChord(project, slotStart + slotDuration) : null;
+  const wPrev = nextChord ? weights.wFunc * 0.62 : weights.wFunc;
+  const wNext = nextChord ? weights.wFunc * 0.38 : 0;
+  const nextFitOf = (chord: ChordSymbol): number => (nextChord ? transitionFit(chord, nextChord, key) : 0);
   const recent = recentChords(project, slotStart);
   const seen = seenChordKeys(project);
   const ending = options.ending ?? project.recommend.ending;
-  const pool = candidatePool(key, project.tier);
-  const shortlist = pool
-    .map((chord) => {
-      const inherent = inherentEmotion(chord, key);
-      const cf = colorFit(inherent.baseV, inherent.baseT, targetV, targetT);
-      const fn = prevChord ? 0.5 * rootMotion(prevChord.rootPc, chord.rootPc) + 0.5 * functionTransition(prevChord, chord, key) : openingPrior(chord, key);
-      const novelty = noveltyOf(chord, recent, seen);
-      const simple = 1 - qualityComplexity(chord);
-      const cad = options.isLastSlot ? cadenceBias(chord, key, ending) : 0;
-      const approx = weights.wColor * cf + weights.wFunc * fn + weights.wVL * 0.85 + weights.wNovelty * novelty + weights.wSimple * simple + cad;
-      return { chord, approx, inherent, cf, fn, novelty, simple, cad };
-    })
-    .sort((a, b) => b.approx - a.approx || chordKey(a.chord).localeCompare(chordKey(b.chord)))
-    .slice(0, 70);
-  const melodyWeight = Math.min(
-    MELODY_WEIGHT_MAX,
-    options.melodyWeight ?? focusMelodyWeight(options.focus, project.recommend.melodyWeight),
-  );
+  const shortlist = buildNextShortlist(project, key, {
+    targetV,
+    targetT,
+    prevChord,
+    weights,
+    wPrev,
+    wNext,
+    nextFitOf,
+    recent,
+    seen,
+    ending,
+    isLastSlot: options.isLastSlot === true,
+  });
+  const melodyWeight = Math.min(MELODY_WEIGHT_MAX, options.melodyWeight ?? focusMelodyWeight(options.focus, project.recommend.melodyWeight));
   const results: Recommendation[] = [];
   let melodyNotesCount = 0;
   for (const entry of shortlist) {
     const chord = entry.chord;
     const voicing = chooseVoicing(chord, prevVoicing);
     const predicted = scoreChord(chord, {
-      key,
-      instrumentId: project.chords.instrumentId,
-      voicing,
-      prevChord,
-      durationBeats: slotDuration / 960,
+      key, instrumentId: project.chords.instrumentId, voicing, prevChord, durationBeats: slotDuration / 960,
     });
     const cf = colorFit(predicted.valence, predicted.tension, targetV, targetT);
     const avgMove = prevVoicing ? voiceMovement(prevVoicing, voicing) : 0;
@@ -357,7 +473,8 @@ export function recommendNextChords(project: Project, options: NextOptions): Nex
       : openingPrior(chord, key);
     let baseScore =
       weights.wColor * cf +
-      weights.wFunc * fn +
+      wPrev * fn +
+      wNext * entry.nf +
       weights.wVL * voiceLead +
       weights.wNovelty * entry.novelty +
       weights.wSimple * entry.simple +
@@ -369,20 +486,28 @@ export function recommendNextChords(project: Project, options: NextOptions): Nex
     const melodyFit = toMelodyFit(melodyFitRaw);
     if (melodyFitRaw) baseScore = (1 - melodyWeight) * baseScore + melodyWeight * melodyFitRaw.value;
     const analysis = analyzeChord(chord.rootPc, chord.quality, key);
-    const factors = [
-      { text: `张力 ${predicted.tension}，贴合目标 V${Math.round(targetV)}/T${Math.round(targetT)}（贴合度 ${Math.round(cf * 100)}%）`, weight: weights.wColor * cf },
-      prevChord
-        ? { text: `${formatChordSymbol(prevChord)}→${formatChordSymbol(chord)}：${describeRootMotion(prevChord, chord)}，${functionLabel(chord.rootPc, chord.quality, key)}`, weight: weights.wFunc * fn }
-        : { text: `开场先验 ${Math.round(openingPrior(chord, key) * 100)}%`, weight: weights.wFunc * fn },
-      { text: `上方声部平均移动 ${avgMove.toFixed(1)} 个半音`, weight: weights.wVL * voiceLead },
-      { text: `近 4 块新颖度 ${Math.round(entry.novelty * 100)}%`, weight: weights.wNovelty * entry.novelty },
-    ];
-    if (entry.cad !== 0) factors.push({ text: entry.cad > 0 ? '位于句末，获得终止偏好' : '位于句末，不稳定性略降', weight: Math.abs(entry.cad) + 0.2 });
-    const extra: string[] = [];
-    if (melodyFitRaw) {
-      const worst = melodyFitRaw.worstNotes[0];
-      extra.push(`旋律贴合：${melodyFitRaw.level}（${Math.round(melodyFitRaw.value * 100)}）${worst ? `；${worst.reason}` : ''}`);
-    }
+    const reasons = buildNextReasons({
+      chord,
+      prevChord,
+      nextChord,
+      key,
+      predicted,
+      targetV,
+      targetT,
+      cf,
+      fn,
+      nf: entry.nf,
+      avgMove,
+      voiceLead,
+      novelty: entry.novelty,
+      cad: entry.cad,
+      wColor: weights.wColor,
+      wVL: weights.wVL,
+      wNovelty: weights.wNovelty,
+      wPrev,
+      wNext,
+      melodyFit: melodyFitRaw,
+    });
     results.push({
       chord,
       voicing,
@@ -397,6 +522,7 @@ export function recommendNextChords(project: Project, options: NextOptions): Nex
       breakdown: {
         colorFit: cf,
         functional: fn,
+        nextFit: entry.nf,
         rootMotion: prevChord ? rootMotion(prevChord.rootPc, chord.rootPc) : 0,
         functionTransition: prevChord ? functionTransition(prevChord, chord, key) : 0,
         voiceLead,
@@ -407,21 +533,17 @@ export function recommendNextChords(project: Project, options: NextOptions): Nex
         melodyFit: melodyFitRaw ? melodyFitRaw.value : 0,
         melodyWeight: melodyFitRaw ? melodyWeight : 0,
         wColor: weights.wColor,
-        wFunc: weights.wFunc,
+        wFunc: wPrev,
+        wNext,
         wVL: weights.wVL,
         wNovelty: weights.wNovelty,
         wSimple: weights.wSimple,
       },
       melodyFit,
-      reasons: buildFactorReasons(factors, extra),
+      reasons,
     });
   }
   results.sort((a, b) => b.score - a.score || formatChordSymbol(a.chord).localeCompare(formatChordSymbol(b.chord)));
   const warning = melodyNotesCount === 1 ? '旋律贴合依据 1 个旋律音' : undefined;
-  return {
-    targetV,
-    targetT,
-    recommendations: results.slice(0, options.limit ?? DEFAULT_NEXT_LIMIT),
-    warning,
-  };
+  return { targetV, targetT, recommendations: results.slice(0, options.limit ?? DEFAULT_NEXT_LIMIT), warning };
 }

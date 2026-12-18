@@ -57,6 +57,7 @@ function SingleResultCard({
         <span className="chip">功能 {scoreOf(functional)}</span>
         <span className="chip">声部 {scoreOf(rec.breakdown.voiceLead)}</span>
         <span className="chip">新颖 {scoreOf(rec.breakdown.novelty)}</span>
+        {(rec.breakdown.nextFit ?? 0) > 0 && <span className="chip good">后接 {scoreOf(rec.breakdown.nextFit)}</span>}
         {rec.melodyFit && <span className="chip accent">旋律 {scoreOf(rec.melodyFit.value)}</span>}
       </div>
       <div className="dim">V {rec.predicted.valence} / T {rec.predicted.tension} · 色彩贴合 {Math.round(rec.colorFit * 100)}%</div>
@@ -147,11 +148,13 @@ export function RecommendPanel() {
   const { recommendations, plans, recMode, recommendStale, recommendFocus } = store;
   const [tab, setTab] = useState<RecommendTab>('single');
   const bar = barTicks(store.project.timeSignature);
+  const slotBar = Math.floor(store.recommendSlotStart / bar) + 1;
+  const autoOpening = store.recommendAutoMode === 'opening';
   const hint =
-    recMode === 'opening' ? '首和弦推荐' :
-    recMode === 'next' ? `下一和弦推荐（第 ${Math.floor(store.recommendSlotStart / bar) + 1} 小节）` :
+    recMode === 'opening' ? `首和弦推荐（第 ${slotBar} 小节）` :
+    recMode === 'next' ? `续接推荐（第 ${slotBar} 小节 · ${store.recommendContext === 'bothSides' ? '前后都看' : '只看前面'}）` :
     recMode === 'reharmonize' ? '按曲线重配方案' :
-    recMode === 'melodyChords' ? '为旋律配和弦方案' : '单步或整句生成';
+    recMode === 'melodyChords' ? '为旋律配和弦方案' : `槽位 · 第 ${slotBar} 小节`;
   const inspect = (chord: Parameters<typeof inspectChordOption>[0], label: string) => inspectChordOption(chord, label, 'recommendation');
   const run = (next: RecommendTab, action: () => void) => {
     setTab(next);
@@ -181,9 +184,37 @@ export function RecommendPanel() {
                 </button>
               ))}
             </div>
+            <div className="row tight recommend-slot-row" role="group" aria-label="推荐槽位与上下文">
+              <span className="chip mono" data-tip="推荐槽位跟随时间轴选中的小节/和弦块（点击小节即可切换）">
+                槽位 · 第 {slotBar} 小节
+              </span>
+              <span className={`chip${autoOpening ? ' accent' : ''}`} data-tip="前面没有和弦时自动按首和弦算法；否则按续接算法">
+                {autoOpening ? '首和弦' : '续接'}
+              </span>
+              {!autoOpening && (
+                <>
+                  <button
+                    className={`small${store.recommendContext === 'prevOnly' ? ' primary' : ''}`}
+                    aria-pressed={store.recommendContext === 'prevOnly'}
+                    data-tip="单边推荐：只看前面的和弦，延续已写好的和声走向"
+                    onClick={() => store.setRecommendContext('prevOnly')}
+                  >
+                    只看前面
+                  </button>
+                  <button
+                    className={`small${store.recommendContext === 'bothSides' ? ' primary' : ''}`}
+                    aria-pressed={store.recommendContext === 'bothSides'}
+                    data-tip="前后都看：同时兼顾后续既有和弦的衔接（把后一个和弦纳入评分）"
+                    onClick={() => store.setRecommendContext('bothSides')}
+                  >
+                    前后都看
+                  </button>
+                </>
+              )}
+            </div>
             <div className="row tight" role="group" aria-label="单步推荐">
-              <button onClick={() => run('single', store.runOpeningRecommendations)} data-tip="按当前调性与所选推荐依据推荐 Top 5 起始和弦">首和弦推荐</button>
-              <button onClick={() => run('single', store.runNextRecommendations)} data-tip="在选中/激活和弦之后推荐 Top 5 下一和弦，含统一推荐分与分项">下一和弦推荐</button>
+              <button onClick={() => run('single', store.runSlotRecommendations)} data-tip="按当前选中小节自动判断首和弦/续接并推荐 Top 5">推荐此小节</button>
+              <button className="ghost small" onClick={() => run('single', store.runOpeningRecommendations)} data-tip="强制把选中小节当作乐句起点，按首和弦算法推荐">按首和弦</button>
             </div>
           </>
         ) : (

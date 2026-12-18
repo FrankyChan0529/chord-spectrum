@@ -58,4 +58,36 @@ describe('播放选择状态', () => {
     expect(state.selectedBlockId).toBe(block.id);
     useProjectStore.getState().setLibraryQuality('maj7');
   });
+
+  it('推荐槽位跟随选中小节，并自动识别首和弦/续接', () => {
+    useProjectStore.getState().loadStarterProject();
+    useProjectStore.getState().setActiveSlot(0);
+    expect(useProjectStore.getState().recommendSlotStart).toBe(0);
+    expect(useProjectStore.getState().recommendAutoMode).toBe('opening');
+    useProjectStore.getState().setActiveSlot(3840);
+    expect(useProjectStore.getState().recommendSlotStart).toBe(3840);
+    expect(useProjectStore.getState().recommendAutoMode).toBe('next');
+    // 空小节（示例项目第 5 小节）前面已有和弦 → 续接
+    useProjectStore.getState().setActiveSlot(15360);
+    expect(useProjectStore.getState().recommendAutoMode).toBe('next');
+    // 自动算法：第 1 小节走首和弦，第 2 小节走续接
+    useProjectStore.getState().setActiveSlot(0);
+    useProjectStore.getState().runSlotRecommendations();
+    expect(useProjectStore.getState().recMode).toBe('opening');
+    useProjectStore.getState().setActiveSlot(3840);
+    useProjectStore.getState().runSlotRecommendations();
+    expect(useProjectStore.getState().recMode).toBe('next');
+    expect(useProjectStore.getState().recommendSlotStart).toBe(3840);
+  });
+
+  it('非首和弦可切换单边/前后都看两种上下文算法', () => {
+    useProjectStore.getState().setActiveSlot(3840);
+    useProjectStore.getState().setRecommendContext('bothSides');
+    useProjectStore.getState().runNextRecommendations();
+    expect(useProjectStore.getState().recommendContext).toBe('bothSides');
+    expect(useProjectStore.getState().recommendations[0]?.breakdown.wNext).toBeGreaterThan(0);
+    useProjectStore.getState().setRecommendContext('prevOnly');
+    useProjectStore.getState().runNextRecommendations();
+    expect(useProjectStore.getState().recommendations[0]?.breakdown.wNext).toBe(0);
+  });
 });

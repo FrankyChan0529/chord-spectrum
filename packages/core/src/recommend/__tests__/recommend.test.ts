@@ -114,6 +114,20 @@ describe('recommend 首和弦与下一步', () => {
     expect(connection.recommendations[0]?.breakdown.wFunc).toBeCloseTo(0.36, 5);
     expect(connection.recommendations[0]?.breakdown.wVL).toBeCloseTo(0.28, 5);
   });
+
+  it('上下文算法：单边只看前面，前后都看会纳入后续既有和弦', () => {
+    const project = fourChordProject();
+    const slot = { slotStartTick: 3840, slotDurationTicks: 3840 };
+    const prevOnly = recommendNextChords(project, { ...slot, context: 'prevOnly' });
+    const bothSides = recommendNextChords(project, { ...slot, context: 'bothSides' });
+    expect(prevOnly.recommendations[0]?.breakdown.nextFit).toBe(0);
+    expect(prevOnly.recommendations[0]?.breakdown.wNext).toBe(0);
+    expect(bothSides.recommendations[0]?.breakdown.nextFit).toBeGreaterThan(0);
+    expect(bothSides.recommendations[0]?.breakdown.wNext).toBeGreaterThan(0);
+    // 前向权重被让出一部分给后向衔接，二者之和仍为原功能权重
+    const w = bothSides.recommendations[0]?.breakdown;
+    expect((w?.wFunc ?? 0) + (w?.wNext ?? 0)).toBeCloseTo(prevOnly.recommendations[0]?.breakdown.wFunc ?? 0, 5);
+  });
 });
 
 describe('recommend 束搜索：曲线重配与为旋律配和弦', () => {

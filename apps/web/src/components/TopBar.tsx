@@ -92,7 +92,7 @@ export function TopBar() {
   return (
     <header className="topbar host-bar">
       <div className="brand">
-        <span className="brand-mark" />
+        <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={24} height={24} />
         <div className="brand-text">
           <span>和弦色谱</span>
           <span className="brand-sub">ChordSpectrum</span>

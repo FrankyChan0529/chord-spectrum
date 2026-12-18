@@ -49,6 +49,10 @@ export interface AppState {
   plans: PlanResult[];
   recommendStale: boolean;
   recommendFocus: 'balanced' | 'curve' | 'melody' | 'connection' | 'novelty';
+  /** 续接推荐的上下文算法：只看前面，或前后都看（利用后续既有和弦）。 */
+  recommendContext: 'prevOnly' | 'bothSides';
+  /** 由当前槽位自动推导：前面没有和弦=首和弦，否则=续接。 */
+  recommendAutoMode: 'opening' | 'next';
   recommendSlotStart: number;
   recommendSlotDuration: number;
   toast: ToastMessage | null;
@@ -116,7 +120,10 @@ export interface AppState {
 
   runOpeningRecommendations: () => void;
   runNextRecommendations: () => void;
+  /** 按当前选中小节自动选择首和弦/续接算法并给出推荐。 */
+  runSlotRecommendations: () => void;
   setRecommendFocus: (focus: 'balanced' | 'curve' | 'melody' | 'connection' | 'novelty') => void;
+  setRecommendContext: (mode: 'prevOnly' | 'bothSides') => void;
   applyRecommendation: (rec: Recommendation) => void;
   runReharmonize: () => void;
   runMelodyChords: () => void;
