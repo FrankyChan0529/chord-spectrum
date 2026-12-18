@@ -449,16 +449,9 @@ input[type='checkbox'] {
   padding: 0 0 4px;
 }
 /* 定位尺行：尺子与音轨分开滚动但同步；取消区间按钮独占右侧槽位，不覆盖任何内容 */
-.timeline-ruler-row,
-.roll-ruler-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
+/* 定位尺占满整行；「取消区间选择」放在面板工具栏的「定位」信息旁，不占用刻度空间 */
 .timeline-ruler-scroll,
 .roll-ruler-scroll {
-  flex: 1 1 auto;
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;

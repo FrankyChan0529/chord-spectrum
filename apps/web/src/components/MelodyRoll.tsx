@@ -46,6 +46,32 @@ function fitClass(level: string | undefined): string {
   return '';
 }
 
+/** 工具栏「定位」信息 + 取消区间：与和弦时间轴共享同一份选区。 */
+function MelodyAuditionChip({ bar }: { bar: number }) {
+  const startTick = useProjectStore((state) => state.auditionStartTick);
+  const endTick = useProjectStore((state) => state.auditionEndTick);
+  const clearSelection = useProjectStore((state) => state.clearAuditionSelection);
+  const hasSelection = hasAuditionSelection(startTick, endTick);
+  return (
+    <>
+      <span className="chip mono" data-tip="与和弦时间轴共享的试听/定位选区：点击卷帘上方定位尺可设置，也可在上方时间轴标尺拖动">
+        定位 {auditionLabel(startTick, endTick, bar)}
+      </span>
+      <button
+        type="button"
+        className={`audition-clear${hasSelection ? ' live' : ''}`}
+        data-testid="clear-audition-selection-melody"
+        disabled={!hasSelection}
+        data-tip="取消与和弦时间轴共享的区间/起点选择；也可双击定位尺空白处"
+        onClick={clearSelection}
+      >
+        <Icon name="undo" size={12} />
+        取消区间选择
+      </button>
+    </>
+  );
+}
+
 export function MelodyRoll() {
   const store = useProjectStore();
   const project = store.project;
@@ -205,9 +231,8 @@ export function MelodyRoll() {
           为旋律配和弦
         </button>
         <div className="spacer" />
-        <span className="chip mono" data-tip="与和弦时间轴共享的试听/定位选区：点击卷帘上方定位尺可设置，也可在上方时间轴标尺拖动">
-          定位 {auditionLabel(store.auditionStartTick, store.auditionEndTick, bar)}
-        </span>
+        <div className="spacer" />
+        <MelodyAuditionChip bar={bar} />
         <button
           className="icon-btn"
           onClick={() => store.addPhraseBars(1)}
@@ -481,8 +506,6 @@ function MelodyRulerRow({
   rollWidth: number;
   scrollRef: React.RefObject<HTMLDivElement | null>;
 }) {
-  const hasSelection = useProjectStore((state) => hasAuditionSelection(state.auditionStartTick, state.auditionEndTick));
-  const clearSelection = useProjectStore((state) => state.clearAuditionSelection);
   const rulerRef = useRef<HTMLDivElement | null>(null);
   const lockRef = useRef(false);
   const pull = (from: HTMLDivElement | null, to: HTMLDivElement | null) => {
@@ -499,25 +522,8 @@ function MelodyRulerRow({
     return () => grid.removeEventListener('scroll', handler);
   }, [scrollRef]);
   return (
-    <div className="roll-ruler-row">
-      <div
-        className="roll-ruler-scroll"
-        ref={rulerRef}
-        onScroll={() => pull(rulerRef.current, scrollRef.current)}
-      >
-        <MelodyRuler totalTicks={totalTicks} bar={bar} rollWidth={rollWidth} />
-      </div>
-      <button
-        type="button"
-        className={`audition-clear${hasSelection ? ' live' : ''}`}
-        data-testid="clear-audition-selection-melody"
-        disabled={!hasSelection}
-        data-tip="取消与和弦时间轴共享的区间/起点选择；也可双击定位尺空白处"
-        onClick={clearSelection}
-      >
-        <Icon name="undo" size={12} />
-        取消区间选择
-      </button>
+    <div className="roll-ruler-scroll" ref={rulerRef} onScroll={() => pull(rulerRef.current, scrollRef.current)}>
+      <MelodyRuler totalTicks={totalTicks} bar={bar} rollWidth={rollWidth} />
     </div>
   );
 }
@@ -537,7 +543,7 @@ function MelodyRollGrid({ notes, roleById, totalTicks, bar, rollWidth, preferFla
   const strokeRef = useRef<StrokeState | null>(null);
   const resizeRef = useRef<ResizeState | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const reportScroll = useLinkedScroll(scrollRef);
+  const reportScroll = useLinkedScroll(scrollRef, totalTicks);
 
   useEffect(() => {
     const el = scrollRef.current;

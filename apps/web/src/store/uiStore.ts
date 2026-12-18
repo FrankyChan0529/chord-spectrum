@@ -14,15 +14,15 @@ interface UiState {
   rightTab: RightDrawerTab;
   dockTab: DockTab;
   dockCollapsed: boolean;
-  /** 时间轴与旋律卷帘共享的横向滚动比例（0–1），滚动任一处另一处跟随。 */
-  linkedScroll: number;
+  /** 时间轴与旋律卷帘共享的横向滚动位置（左边缘 tick），按时间刻度而非百分比同步。 */
+  linkedTick: number;
   setLeftPlugin: (plugin: LeftPlugin) => void;
   toggleLeft: () => void;
   setRightTab: (tab: RightDrawerTab) => void;
   toggleRight: () => void;
   setDockTab: (tab: DockTab) => void;
   toggleDock: () => void;
-  setLinkedScroll: (ratio: number) => void;
+  setLinkedTick: (tick: number) => void;
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -32,16 +32,16 @@ export const useUiStore = create<UiState>((set) => ({
   rightTab: 'inspector',
   dockTab: 'melody',
   dockCollapsed: false,
-  linkedScroll: 0,
+  linkedTick: 0,
   setLeftPlugin: (leftPlugin) => set({ leftPlugin, leftCollapsed: false }),
   toggleLeft: () => set((state) => ({ leftCollapsed: !state.leftCollapsed })),
   setRightTab: (rightTab) => set({ rightTab, rightCollapsed: false }),
   toggleRight: () => set((state) => ({ rightCollapsed: !state.rightCollapsed })),
   setDockTab: (dockTab) => set({ dockTab, dockCollapsed: false }),
   toggleDock: () => set((state) => ({ dockCollapsed: !state.dockCollapsed })),
-  setLinkedScroll: (ratio) =>
+  setLinkedTick: (tick) =>
     set((state) => {
-      const next = Math.max(0, Math.min(1, ratio));
-      return next === state.linkedScroll ? state : { linkedScroll: next };
+      const next = Math.max(0, Math.round(tick));
+      return next === state.linkedTick ? state : { linkedTick: next };
     }),
 }));

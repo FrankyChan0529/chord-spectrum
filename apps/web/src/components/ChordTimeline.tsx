@@ -177,7 +177,7 @@ function TimelineAudition({ totalTicks, bar, minWidth }: { totalTicks: number; b
   );
 }
 
-/** 定位尺行：独立滚动并与音轨同步；「取消区间选择」独占右侧槽位，不覆盖任何内容。 */
+/** 定位尺行：横向独立滚动并与音轨保持同步，整行宽度留给刻度。 */
 function TimelineRulerRow({
   totalTicks,
   bar,
@@ -187,8 +187,6 @@ function TimelineRulerRow({
   bar: number;
   gridRef: React.RefObject<HTMLDivElement | null>;
 }) {
-  const store = useProjectStore();
-  const hasSelection = hasAuditionSelection(store.auditionStartTick, store.auditionEndTick);
   const rulerRef = useRef<HTMLDivElement | null>(null);
   const lockRef = useRef(false);
   const bars = Math.max(1, Math.ceil(totalTicks / bar));
@@ -206,21 +204,8 @@ function TimelineRulerRow({
     return () => grid.removeEventListener('scroll', handler);
   }, [gridRef]);
   return (
-    <div className="timeline-ruler-row">
-      <div className="timeline-ruler-scroll" ref={rulerRef} onScroll={() => pull(rulerRef.current, gridRef.current)}>
-        <TimelineAudition totalTicks={totalTicks} bar={bar} minWidth={Math.max(640, bars * 112)} />
-      </div>
-      <button
-        type="button"
-        className={`audition-clear${hasSelection ? ' live' : ''}`}
-        data-testid="clear-audition-selection"
-        disabled={!hasSelection}
-        data-tip={hasSelection ? '取消区间/起点选择并恢复整句播放；也可双击定位尺空白处' : '当前没有试听区间选择'}
-        onClick={store.clearAuditionSelection}
-      >
-        <Icon name="undo" size={12} />
-        取消区间选择
-      </button>
+    <div className="timeline-ruler-scroll" ref={rulerRef} onScroll={() => pull(rulerRef.current, gridRef.current)}>
+      <TimelineAudition totalTicks={totalTicks} bar={bar} minWidth={Math.max(640, bars * 112)} />
     </div>
   );
 }
@@ -267,6 +252,17 @@ function TimelineHeader() {
           <span className="chip mono" data-tip="点击或拖动下方试听标尺选择起点/范围（按 1/8 拍对齐）">
             {auditionLabel(store.auditionStartTick, store.auditionEndTick, bar)}
           </span>
+          <button
+            type="button"
+            className={`audition-clear${hasSelection ? ' live' : ''}`}
+            data-testid="clear-audition-selection"
+            disabled={!hasSelection}
+            data-tip={hasSelection ? '取消区间/起点选择并恢复整句播放；也可双击定位尺空白处' : '当前没有试听区间选择'}
+            onClick={store.clearAuditionSelection}
+          >
+            <Icon name="undo" size={12} />
+            取消区间选择
+          </button>
           {melodySolo && <span className="chip accent" data-tip="正在单独试听旋律，和弦与低音已被临时静音">乐器独立试听中</span>}
           <button
             className="icon-btn"
@@ -339,7 +335,7 @@ export function ChordTimeline() {
   const totalTicks = Math.max(project.phraseBars * bar, projectTotalTicks(project), bar);
   const bars = Math.ceil(totalTicks / bar);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const reportScroll = useLinkedScroll(scrollRef);
+  const reportScroll = useLinkedScroll(scrollRef, totalTicks);
   const sortedBlocks = useMemo(() => [...project.blocks].sort((a, b) => a.startTick - b.startTick), [project.blocks]);
 
   const blockScores = useMemo(() => {

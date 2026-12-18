@@ -2,24 +2,25 @@ import { useEffect, type RefObject } from 'react';
 import { useUiStore } from '../store/uiStore';
 
 /**
- * 时间轴与旋律卷帘共享同一个横向滚动比例：
- * 返回值用作滚动容器的 onScroll 回调，滚动时把比例写入 store；
- * 另一处监听比例后把自身滚动条移动到相同比例，实现双向联动。
+ * 时间轴与旋律卷帘共享同一个「左边缘 tick」而不是滚动百分比：
+ * 两处内容长度不同（小节宽度不同），按百分比换算会让滚动定位块突然跳动；
+ * 改为按时间轴刻度换算，两侧看到的时间区间始终一致，拖动时也不会抖动。
  */
-export function useLinkedScroll(ref: RefObject<HTMLDivElement | null>) {
-  const linked = useUiStore((state) => state.linkedScroll);
-  const setLinked = useUiStore((state) => state.setLinkedScroll);
+export function useLinkedScroll(ref: RefObject<HTMLDivElement | null>, totalTicks: number) {
+  const linkedTick = useUiStore((state) => state.linkedTick);
+  const setLinkedTick = useUiStore((state) => state.setLinkedTick);
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || totalTicks <= 0) return;
     const max = el.scrollWidth - el.clientWidth;
-    const target = max > 0 ? linked * max : 0;
-    if (Math.abs(el.scrollLeft - target) > 1) el.scrollLeft = target;
-  }, [linked, ref]);
+    if (max <= 0) return;
+    const target = Math.max(0, Math.min(max, (linkedTick / totalTicks) * el.scrollWidth));
+    // 阈值避免亚像素误差造成的来回微调（定位块抖动）
+    if (Math.abs(el.scrollLeft - target) > 2) el.scrollLeft = target;
+  }, [linkedTick, totalTicks, ref]);
   return () => {
     const el = ref.current;
-    if (!el) return;
-    const max = el.scrollWidth - el.clientWidth;
-    if (max > 0) setLinked(el.scrollLeft / max);
+    if (!el || totalTicks <= 0 || el.scrollWidth <= 0) return;
+    setLinkedTick(Math.round((el.scrollLeft / el.scrollWidth) * totalTicks));
   };
 }

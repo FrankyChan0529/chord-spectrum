@@ -270,7 +270,8 @@ export const useProjectStore = create<AppState>((set, get) => ({
   setLibraryQuality: (quality) => set({ libraryQuality: quality }),
   setAuditionRange: (startTick, endTick) => {
     const project = get().project;
-    const total = Math.max(1, trackEndTick(project));
+    // 选区范围覆盖整条可见时间轴（含空白小节），避免在空白处点击时定位块被弹回内容末尾
+    const total = Math.max(1, projectScopeTicks(project));
     const start = Math.max(0, Math.min(total - 1, Math.round(startTick)));
     const end = endTick === null ? null : Math.max(start + 1, Math.min(total, Math.round(endTick)));
     if (get().playing) engine.stop();
