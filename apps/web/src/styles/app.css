@@ -396,6 +396,63 @@ input[type='range'] {
   overflow: hidden;
 }
 
+.timeline-audition {
+  padding: 0 0 4px;
+}
+.audition-track {
+  position: relative;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-input);
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.audition-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding-left: 3px;
+  border-left: 1px solid var(--grid-bar);
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 22px;
+  pointer-events: none;
+  z-index: 2;
+}
+.audition-selection {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 65%, transparent);
+  pointer-events: none;
+  z-index: 1;
+}
+.audition-start-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 70%, transparent);
+  pointer-events: none;
+  z-index: 3;
+}
+.audition-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--v-bright);
+  pointer-events: none;
+  z-index: 4;
+}
 .timeline-slot {
   position: absolute;
   top: 0;

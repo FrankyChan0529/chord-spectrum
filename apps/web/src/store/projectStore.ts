@@ -70,6 +70,8 @@ function resetTransient() {
     slotPinned: false,
     inspectedChord: null,
     libraryRoot: 'C',
+    auditionStartTick: 0,
+    auditionEndTick: null,
     selectedPitches: [] as number[],
     recognition: null,
     recMode: 'none' as const,
@@ -92,6 +94,8 @@ export const useProjectStore = create<AppState>((set, get) => ({
   slotPinned: false,
   inspectedChord: null,
   libraryRoot: 'C',
+  auditionStartTick: 0,
+  auditionEndTick: null,
   selectedPitches: [],
   recognition: null,
   recMode: 'none',
@@ -234,6 +238,14 @@ export const useProjectStore = create<AppState>((set, get) => ({
   inspectChord: (chord, label, source) => set({ inspectedChord: { chord, label, source } }),
   clearInspectedChord: () => set({ inspectedChord: null }),
   setLibraryRoot: (root) => set({ libraryRoot: root }),
+  setAuditionRange: (startTick, endTick) => {
+    const project = get().project;
+    const total = Math.max(1, trackEndTick(project));
+    const start = Math.max(0, Math.min(total - 1, Math.round(startTick)));
+    const end = endTick === null ? null : Math.max(start + 1, Math.min(total, Math.round(endTick)));
+    if (get().playing) engine.stop();
+    set({ auditionStartTick: start, auditionEndTick: end, playing: false, playScope: null, playheadTick: start });
+  },
 
   togglePitch: (pitch) => {
     const state = get();
@@ -603,6 +615,22 @@ export const useProjectStore = create<AppState>((set, get) => ({
     void (async () => {
       try {
         await engine.play(project, { startTick: 0, endTick: trackEndTick(project) });
+      } catch (error) {
+        set({ playing: false, playScope: null });
+        get().showToast(`播放失败：${(error as Error).message}`, 'error');
+      }
+    })();
+  },
+
+  playSelection: () => {
+    const project = get().project;
+    const total = Math.max(1, trackEndTick(project));
+    const start = Math.max(0, Math.min(get().auditionStartTick, total - 1));
+    const end = Math.max(start + 1, Math.min(get().auditionEndTick ?? total, total));
+    set({ playing: true, playScope: 'full', playheadTick: start });
+    void (async () => {
+      try {
+        await engine.play(project, { startTick: start, endTick: end });
       } catch (error) {
         set({ playing: false, playScope: null });
         get().showToast(`播放失败：${(error as Error).message}`, 'error');

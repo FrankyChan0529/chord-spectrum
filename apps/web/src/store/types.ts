@@ -37,6 +37,9 @@ export interface AppState {
   inspectedChord: InspectedChord | null;
   /** 和弦库当前根音；点击已有和弦的小节时会同步为该和弦根音。 */
   libraryRoot: string;
+  /** 时间轴试听选择：起点 tick；结束为 null 表示播放到乐句结尾。 */
+  auditionStartTick: number;
+  auditionEndTick: number | null;
   selectedPitches: number[];
   recognition: RecognitionResult | null;
   recMode: RecMode;
@@ -72,6 +75,8 @@ export interface AppState {
   inspectChord: (chord: ChordSymbol, label: string, source: InspectedChord['source']) => void;
   clearInspectedChord: () => void;
   setLibraryRoot: (root: string) => void;
+  setAuditionRange: (startTick: number, endTick: number | null) => void;
+  playSelection: () => void;
 
   togglePitch: (pitch: number) => void;
   clearPitches: () => void;

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import { barTicks, projectTotalTicks } from '@chordspec/core/project';
 import { analyzeChord, formatChordSymbol, pcOf, qualityById } from '@chordspec/core/theory';
@@ -105,6 +105,79 @@ function ChordTemplateBar() {
   );
 }
 
+const AUDITION_GRID = 480;
+
+function auditionPosition(tick: number, bar: number): string {
+  const barIndex = Math.floor(tick / bar) + 1;
+  const inBar = tick % bar;
+  if (inBar < 1) return `第 ${barIndex} 小节`;
+  const beat = inBar / 960 + 1;
+  return `第 ${barIndex} 小节 · 第 ${Number.isInteger(beat) ? beat : beat.toFixed(1)} 拍`;
+}
+
+function auditionLabel(start: number, end: number | null, bar: number): string {
+  if (end === null) return start > 0 ? `从 ${auditionPosition(start, bar)} 到结尾` : '试听整句';
+  return `${auditionPosition(start, bar)} → ${auditionPosition(end, bar)}`;
+}
+
+/** 时间轴试听选择标尺：点击设为起点（到结尾），按住拖动选择试听范围（1/8 拍对齐）。 */
+function TimelineAudition({ totalTicks, bar, minWidth }: { totalTicks: number; bar: number; minWidth: number }) {
+  const store = useProjectStore();
+  const dragRef = useRef<{ pointerId: number; anchor: number } | null>(null);
+  const tickAt = (event: React.PointerEvent<HTMLDivElement>): number => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    return Math.max(0, Math.min(totalTicks, Math.round((ratio * totalTicks) / AUDITION_GRID) * AUDITION_GRID));
+  };
+  const handleDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const tick = tickAt(event);
+    dragRef.current = { pointerId: event.pointerId, anchor: tick };
+    store.setAuditionRange(tick, null);
+  };
+  const handleMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const tick = tickAt(event);
+    if (tick > drag.anchor) store.setAuditionRange(drag.anchor, tick);
+    else if (tick < drag.anchor) store.setAuditionRange(tick, drag.anchor);
+    else store.setAuditionRange(drag.anchor, null);
+  };
+  const handleUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  };
+  const start = Math.min(store.auditionStartTick, Math.max(0, totalTicks - 1));
+  const end = store.auditionEndTick === null ? null : Math.min(store.auditionEndTick, totalTicks);
+  const left = (start / totalTicks) * 100;
+  const width = end === null ? Math.max(0, 100 - left) : Math.max(0.8, ((end - start) / totalTicks) * 100);
+  const bars = Math.max(1, Math.ceil(totalTicks / bar));
+  return (
+    <div className="timeline-audition" style={{ minWidth: `${minWidth}px` }}>
+      <div
+        className="audition-track"
+        data-testid="audition-track"
+        data-tip="试听选择：点击设为起点（播放到结尾）；按住拖动选择试听范围；按 1/8 拍对齐"
+        onPointerDown={handleDown}
+        onPointerMove={handleMove}
+        onPointerUp={handleUp}
+        onPointerCancel={handleUp}
+      >
+        {Array.from({ length: bars }, (_, index) => (
+          <span key={index} className="audition-bar" style={{ left: `${((index * bar) / totalTicks) * 100}%` }}>{index + 1}</span>
+        ))}
+        <div className="audition-selection" style={{ left: `${left}%`, width: `${width}%` }} />
+        <div className="audition-start-handle" style={{ left: `${left}%` }} />
+        {store.playing && <div className="audition-playhead" style={{ left: `${Math.min(100, (store.playheadTick / totalTicks) * 100)}%` }} />}
+      </div>
+    </div>
+  );
+}
+
 function TimelineHeader() {
   const store = useProjectStore();
   const project = store.project;
@@ -133,6 +206,17 @@ function TimelineHeader() {
           </button>
           <span className="chip mono accent" data-tip="当前写入槽位；点击时间轴空白小节可切换">
             槽位 · 第 {Math.floor(store.activeSlotStart / bar) + 1} 小节
+          </span>
+          <button
+            className="icon-btn"
+            data-tip="从下方试听标尺选择的起点/范围开始播放；未选择范围时播放到结尾"
+            onClick={store.playSelection}
+          >
+            <Icon name="play" size={13} />
+            从此处试听
+          </button>
+          <span className="chip mono" data-tip="点击或拖动下方试听标尺选择起点/范围（按 1/8 拍对齐）">
+            {auditionLabel(store.auditionStartTick, store.auditionEndTick, bar)}
           </span>
           {melodySolo && <span className="chip accent" data-tip="正在单独试听旋律，和弦与低音已被临时静音">乐器独立试听中</span>}
           <button
@@ -233,6 +317,7 @@ export function ChordTimeline() {
     <section className="panel timeline-panel">
       <TimelineHeader />
       <div className="timeline-scroll">
+      <TimelineAudition totalTicks={totalTicks} bar={bar} minWidth={Math.max(640, bars * 112)} />
       <div className="timeline" data-testid="chord-timeline" style={{ minWidth: `${Math.max(640, bars * 112)}px` }}>
         {Array.from({ length: bars }, (_, index) => {
           // 以真实小节长度排布槽位：拍号变化或旋律超出乐句时仍与和弦块对齐
