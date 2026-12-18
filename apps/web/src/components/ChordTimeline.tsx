@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
-import { barTicks } from '@chordspec/core/project';
+import { barTicks, projectTotalTicks } from '@chordspec/core/project';
 import { analyzeChord, formatChordSymbol, pcOf, qualityById } from '@chordspec/core/theory';
 import { scoreChord } from '@chordspec/core/emotion';
 import { BASS_PRESETS, PATTERN_PRESETS } from '@chordspec/core/patterns';
 import { buildTemplateChords, templatesForMode, type ChordTemplateDef } from '@chordspec/core/recommend';
-import { auditionLabel, hasAuditionSelection, viewTotalTicks } from '../store/model';
+import { auditionLabel, hasAuditionSelection } from '../store/model';
 import { useLinkedScroll } from './useLinkedScroll';
 import { Icon } from './Icon';
 
@@ -332,7 +332,7 @@ export function ChordTimeline() {
   const store = useProjectStore();
   const project = store.project;
   const bar = barTicks(project.timeSignature);
-  const totalTicks = viewTotalTicks(project);
+  const totalTicks = Math.max(project.phraseBars * bar, projectTotalTicks(project), bar);
   const bars = Math.ceil(totalTicks / bar);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const reportScroll = useLinkedScroll(scrollRef, totalTicks);

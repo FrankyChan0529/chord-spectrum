@@ -12,7 +12,7 @@ import { COLOR_TRAJECTORY_PRESETS } from '@chordspec/core/emotion';
 import { defaultGeneratorConfig } from '@chordspec/core/project';
 import type { MelodyPresetId, NoteEvent } from '@chordspec/core/project';
 import { pitchToNoteName, prefersFlats } from '@chordspec/core/theory';
-import { MELODY_GRID, auditionLabel, hasAuditionSelection, melodyCellOccupied, viewTotalTicks } from '../store/model';
+import { MELODY_GRID, auditionLabel, hasAuditionSelection, melodyCellOccupied, trackEndTick } from '../store/model';
 import { Icon } from './Icon';
 
 const RANGE_OPTIONS: { label: string; value: [number, number] }[] = [
@@ -77,7 +77,7 @@ export function MelodyRoll() {
   const project = store.project;
   const bar = barTicks(project.timeSignature);
   // 旋律可能长于乐句/和弦范围：以整段有内容的最远结束点为准，并支持横向滚动
-  const totalTicks = Math.max(viewTotalTicks(project), 3840);
+  const totalTicks = Math.max(trackEndTick(project), 3840);
   const totalBars = Math.max(1, Math.ceil(totalTicks / bar));
   // 每小节宽度适当放大，保证 1/8（0.5 拍）音符也有足够点击宽度
   const rollWidth = Math.max(768, totalBars * 192);
